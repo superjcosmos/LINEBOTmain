@@ -3,12 +3,16 @@
 // 功能：推薦碼管理頁
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml / openModal/closeModal / renderPager
 // ⚠️ 2026-11-14 第 4e 批：顯示系統固定關鍵字（CONFIG.SYSTEM_KEYWORDS）；F70 已有人取得推薦碼時前綴欄唯讀並說明原因
+// ⚠️ 2026-11-29（健檢 5g-4）FE-C：排行榜、推薦碼清單讀取失敗時顯示錯誤（原本當成尚無資料）；
+//    設定讀取失敗時不再顯示「尚未設定推薦獎勵」與編輯按鈕，也擋住開啟設定視窗（比照 F73：讀取失敗就不能存，避免蓋掉原設定）
 
 var _referralAll      = [];
 var _referralFiltered = [];
 var _referralPage     = 1;
 var _referralPageSize = 15;
 var _referralSettings = {};
+var _referralListError     = '';  // 推薦碼清單讀取失敗訊息；空字串代表成功
+var _referralSettingsError = '';  // 推薦設定讀取失敗訊息；空字串代表成功
 
 async function loadReferral() {
   setContent('<div class="loading">載入推薦碼管理...</div>');
@@ -23,23 +27,29 @@ async function loadReferral() {
   var listRes    = results[2];
   var settingRes = results[3];
 
-  if (!statsRes.success) { setContent('<div class="loading">載入失敗</div>'); return; }
+  if (!statsRes.success) {
+    setContent('<div class="empty">載入失敗：' + escHtml(statsRes.message || '') + '</div>');
+    return;
+  }
 
   var stats    = statsRes.data  || {};
   var ranking  = rankRes.success  ? (rankRes.data  || []) : [];
   var listData = listRes.success  ? (listRes.data  || []) : [];
+  var rankError = rankRes.success ? '' : (rankRes.message || '載入失敗');
+  _referralListError     = listRes.success    ? '' : (listRes.message    || '載入失敗');
+  _referralSettingsError = settingRes.success ? '' : (settingRes.message || '載入失敗');
   _referralSettings = settingRes.success ? (settingRes.data || {}) : {};
 
   _referralAll      = listData;
   _referralFiltered = listData.slice();
   _referralPage     = 1;
 
-  setContent(_buildReferralPage(stats, ranking, _referralSettings));
+  setContent(_buildReferralPage(stats, ranking, _referralSettings, rankError));
   _renderReferralTable();
   _renderReferralPager();
 }
 
-function _buildReferralPage(stats, ranking, settings) {
+function _buildReferralPage(stats, ranking, settings, rankError) {
   var prefixLocked = (stats.users_with_code || 0) > 0; // F70：已有人取得推薦碼就不能改前綴
   var topRows = ranking.slice(0, 10).map(function(r, idx) {
     var medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : (idx + 1) + '.';
@@ -52,9 +62,31 @@ function _buildReferralPage(stats, ranking, settings) {
     '</tr>';
   }).join('');
 
+  var rankHtml;
+  if (rankError) {
+    rankHtml = '<p class="empty">排行榜載入失敗：' + escHtml(rankError) + '</p>';
+  } else if (topRows) {
+    rankHtml = '<table class="table"><thead><tr>' +
+        '<th style="width:40px">名次</th><th>姓名</th><th>推薦碼</th>' +
+        '<th style="text-align:center">次數</th><th style="text-align:center">點數</th>' +
+      '</tr></thead><tbody>' + topRows + '</tbody></table>';
+  } else {
+    rankHtml = '<p class="empty">尚無推薦記錄</p>';
+  }
+
+  // 設定讀取失敗時前綴未知，說明文字不顯示預設 REF，避免誤導
+  var prefixText = _referralSettingsError ? '前綴' : (settings.prefix || 'REF');
+
   var hasSettings = settings.prefix || settings.referee_discount_msg;
-  var settingsDisplay = hasSettings
-    ? '<div class="card" style="margin-bottom:20px;padding:14px 18px">' +
+  var settingsDisplay;
+  if (_referralSettingsError) {
+    settingsDisplay =
+      '<div class="card" style="margin-bottom:20px;padding:14px 18px;border:2px dashed #e74c3c">' +
+        '<div style="color:#e74c3c;font-size:13px">⚠️ 推薦獎勵設定載入失敗：' + escHtml(_referralSettingsError) + '。為避免覆蓋原設定，請重新整理頁面後再編輯。</div>' +
+      '</div>';
+  } else if (hasSettings) {
+    settingsDisplay =
+      '<div class="card" style="margin-bottom:20px;padding:14px 18px">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
           '<div style="font-weight:600;font-size:14px">⚙ 目前獎勵設定</div>' +
           '<button class="btn btn-primary" onclick="openReferralSettingsModal()" style="font-size:12px;padding:5px 12px">編輯設定</button>' +
@@ -73,13 +105,16 @@ function _buildReferralPage(stats, ranking, settings) {
             '<div style="font-size:12px;color:#555;white-space:pre-wrap;max-height:40px;overflow:hidden">' + escHtml(settings.referee_discount_msg || '（未設定）') + '</div>' +
           '</div>' +
         '</div>' +
-      '</div>'
-    : '<div class="card" style="margin-bottom:20px;padding:14px 18px;border:2px dashed #f39c12">' +
+      '</div>';
+  } else {
+    settingsDisplay =
+      '<div class="card" style="margin-bottom:20px;padding:14px 18px;border:2px dashed #f39c12">' +
         '<div style="display:flex;justify-content:space-between;align-items:center">' +
           '<div style="color:#f39c12;font-size:13px">⚠️ 尚未設定推薦獎勵，LINE Bot 收到推薦碼後不會有任何回應</div>' +
           '<button class="btn btn-primary" onclick="openReferralSettingsModal()">立即設定</button>' +
         '</div>' +
       '</div>';
+  }
 
   return '' +
   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">' +
@@ -90,7 +125,7 @@ function _buildReferralPage(stats, ranking, settings) {
 
   '<p style="font-size:13px;color:#888;margin:-8px 0 20px;line-height:1.6;">' +
     'LINE 好友傳「' + CONFIG.SYSTEM_KEYWORDS.referral.map(function(k) { return escHtml(k); }).join('」「') + '」任一個，會收到自己的推薦碼；' +
-    '朋友輸入「' + escHtml(settings.prefix || 'REF') + '-XXXX」格式的推薦碼即完成推薦。' +
+    '朋友輸入「' + escHtml(prefixText) + '-XXXX」格式的推薦碼即完成推薦。' +
     '這些是系統固定關鍵字，不能設為其他功能的觸發關鍵字。' +
   '</p>' +
 
@@ -104,12 +139,7 @@ function _buildReferralPage(stats, ranking, settings) {
   '<div style="display:grid;grid-template-columns:1fr 2fr;gap:16px;margin-bottom:24px">' +
     '<div class="card">' +
       '<div style="font-weight:600;font-size:15px;margin-bottom:12px">🏆 推薦排行榜 Top 10</div>' +
-      (topRows
-        ? '<table class="table"><thead><tr>' +
-            '<th style="width:40px">名次</th><th>姓名</th><th>推薦碼</th>' +
-            '<th style="text-align:center">次數</th><th style="text-align:center">點數</th>' +
-          '</tr></thead><tbody>' + topRows + '</tbody></table>'
-        : '<p class="empty">尚無推薦記錄</p>') +
+      rankHtml +
     '</div>' +
     '<div class="card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
@@ -170,6 +200,11 @@ function _renderReferralTable() {
   var wrap = document.getElementById('referralTableWrap');
   var hint = document.getElementById('referralTotalHint');
   if (!wrap) return;
+  if (_referralListError) {
+    if (hint) hint.textContent = '';
+    wrap.innerHTML = '<p class="empty">推薦碼清單載入失敗：' + escHtml(_referralListError) + '</p>';
+    return;
+  }
   var total = _referralFiltered.length;
   if (hint) hint.textContent = '共 ' + total + ' 位用戶';
   if (total === 0) { wrap.innerHTML = '<p class="empty">尚無資料</p>'; return; }
@@ -201,9 +236,9 @@ function filterReferral() {
   var kw = (document.getElementById('referralSearch').value || '').trim().toLowerCase();
   _referralFiltered = kw
     ? _referralAll.filter(function(r) {
-        return (r.display_name || '').toLowerCase().includes(kw) ||
-               (r.referral_code || '').toLowerCase().includes(kw) ||
-               (r.uid || '').toLowerCase().includes(kw);
+        return String(r.display_name || '').toLowerCase().includes(kw) ||
+               String(r.referral_code || '').toLowerCase().includes(kw) ||
+               String(r.uid || '').toLowerCase().includes(kw);
       })
     : _referralAll.slice();
   _referralPage = 1;
@@ -212,6 +247,10 @@ function filterReferral() {
 }
 
 function openReferralSettingsModal() {
+  if (_referralSettingsError) {
+    showToast('推薦設定載入失敗，請重新整理頁面後再編輯', 'error');
+    return;
+  }
   var s = _referralSettings;
   var prefixEl = document.getElementById('refPrefix');
   var pointsEl = document.getElementById('refPoints');
