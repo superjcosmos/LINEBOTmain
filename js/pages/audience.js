@@ -10,7 +10,14 @@
 //   任何操作（儲存/匯入/同步人數/刪除）呼叫後都會無條件重置頁碼跟清空搜尋框，
 //   跟useroverview.js修過的同一根因。改為 loadAudience(preserveView) 只有
 //   真正切換到本頁（非preserveView）才重置，操作後的刷新一律保留目前頁碼與搜尋字。
+// ⚠️ 2026-11-22 第 5g-3 批：
+//   ① 清單新增「建立時間」欄
+//   ② 標籤勾選清單：已連結的停用標籤仍列出並維持勾選、標示「（已停用）」（比照 F69，原本會被靜靜移除連結）
+//   ③ FE-C：標籤清單或目前連結讀取失敗時顯示提示，且這次儲存不變更連結
+//   ④ FE-C：編輯時目前設定的圖文選單不在清單中（已刪除或清單讀取失敗）→ 保留為選項，
+//      避免下拉停在「不切換」、儲存後把設定清掉；圖文選單清單讀取失敗時提示
 // ============================================================
+
 var _audienceAll           = [];
 var _audienceFiltered      = [];
 var _audiencePage          = 1;
@@ -20,6 +27,8 @@ var _audienceRmOptions     = '';
 var audienceEditIndex      = null;
 var currentAudienceId      = null;
 var _currentEditingAudienceId = null;
+var _audienceTagLinksOk    = true;  // 標籤勾選清單是否已完整載入；false 時儲存不變更標籤連結
+
 async function loadAudience(preserveView) {
   if (!preserveView) setContent('<div class="loading">載入中...</div>');
   var results = await Promise.all([
@@ -34,9 +43,11 @@ async function loadAudience(preserveView) {
   }
   _audienceRmOptions = '<option value="">不切換圖文選單</option>';
   if (richMenuResult.success) {
-    richMenuResult.data.forEach(function(rm) {
+    (richMenuResult.data || []).forEach(function(rm) {
       _audienceRmOptions += '<option value="' + escHtml(rm.rich_menu_id) + '">' + escHtml(rm.name) + '</option>';
     });
+  } else {
+    showToast('圖文選單清單載入失敗，「對應圖文選單」可能顯示不完整：' + (richMenuResult.message || ''), 'error');
   }
   _audienceAll = audienceResult.data || [];
   if (!preserveView) {
@@ -50,6 +61,7 @@ async function loadAudience(preserveView) {
   _renderAudienceTable();
   _renderAudiencePager();
 }
+
 function _applyAudienceFilter() {
   var keyword = _audienceSearchKeyword.trim().toLowerCase();
   _audienceFiltered = !keyword ? _audienceAll.slice() : _audienceAll.filter(function(row) {
@@ -57,11 +69,13 @@ function _applyAudienceFilter() {
            (row.keyword || '').toLowerCase().includes(keyword);
   });
 }
+
 function _clampAudiencePage() {
   var totalPages = Math.max(1, Math.ceil(_audienceFiltered.length / _audiencePageSize));
   if (_audiencePage > totalPages) _audiencePage = totalPages;
   if (_audiencePage < 1) _audiencePage = 1;
 }
+
 function _buildAudienceShell() {
   return '' +
     '<h2 class="page-title">受眾管理</h2>' +
@@ -157,24 +171,45 @@ function _buildAudienceShell() {
       '</div>' +
     '</div>';
 }
-async function _loadAudienceTagCheckboxOptions() {
+
+// ── 標籤勾選清單 ──
+// audienceId 有值（編輯）時，同時讀取目前的連結並勾選（兩個呼叫平行）。
+// 2026-11-22 5g-3：只列啟用中的標籤，但已連結的停用標籤仍列出並維持勾選（比照 F69）；
+// 任一讀取失敗 → 顯示提示、_audienceTagLinksOk = false，saveAudience 會略過 setAudienceTagLinks
+async function _loadAudienceTagCheckboxOptions(audienceId) {
   var listEl = document.getElementById('audienceTagCheckList');
   listEl.innerHTML = '<p style="color:#999;font-size:13px;margin:0;">載入標籤中...</p>';
-  var tagResult = await apiCall({ action: 'getTagList' });
-  var html = '';
-  if (tagResult.success) {
-    tagResult.data.filter(function(t) { return t.status === 'active'; }).forEach(function(t) {
-      html +=
-        '<label class="audience-tag-check-item" data-label="' + escHtml((t.tag_name || '').toLowerCase()) + '" ' +
-          'style="display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;cursor:pointer;">' +
-          '<input type="checkbox" value="' + escHtml(t.tag_id) + '" class="audienceTagCheckbox" ' +
-            'style="width:auto;margin:0;">' +
-          escHtml(t.tag_name) +
-        '</label>';
-    });
+  _audienceTagLinksOk = false;
+  var calls = [apiCall({ action: 'getTagList' })];
+  if (audienceId) calls.push(apiCall({ action: 'getAudienceTagLinks', audience_id: audienceId }));
+  var results = await Promise.all(calls);
+  var tagResult  = results[0];
+  var linkResult = audienceId ? results[1] : { success: true, data: [] };
+  if (!tagResult.success || !linkResult.success) {
+    var msg = !tagResult.success ? tagResult.message : linkResult.message;
+    listEl.innerHTML = '<p style="color:#e74c3c;font-size:13px;margin:0;">' +
+      '標籤清單或目前的連結載入失敗（' + escHtml(msg || '') + '），這次儲存不會變更標籤連結，請稍後重新開啟。</p>';
+    return;
   }
+  var linked = {};
+  (linkResult.data || []).forEach(function(id) { linked[String(id)] = true; });
+  var html = '';
+  (tagResult.data || []).forEach(function(t) {
+    var id       = String(t.tag_id);
+    var isActive = t.status === 'active';
+    if (!isActive && !linked[id]) return;
+    html +=
+      '<label class="audience-tag-check-item" data-label="' + escHtml((t.tag_name || '').toLowerCase()) + '" ' +
+        'style="display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;cursor:pointer;">' +
+        '<input type="checkbox" value="' + escHtml(id) + '" class="audienceTagCheckbox" ' +
+          (linked[id] ? 'checked ' : '') + 'style="width:auto;margin:0;">' +
+        escHtml(t.tag_name) + (isActive ? '' : '<span style="color:#aaa">（已停用）</span>') +
+      '</label>';
+  });
   listEl.innerHTML = html || '<p style="color:#999;font-size:13px;margin:0;">目前沒有標籤，請先到「標籤管理」建立</p>';
+  _audienceTagLinksOk = true;
 }
+
 function filterAudienceTagCheckboxes() {
   var keyword = (document.getElementById('audienceTagSearch').value || '').trim().toLowerCase();
   var items = document.querySelectorAll('.audience-tag-check-item');
@@ -183,10 +218,12 @@ function filterAudienceTagCheckboxes() {
     items[i].style.display = (!keyword || label.indexOf(keyword) !== -1) ? 'flex' : 'none';
   }
 }
+
 function toggleAudReplyField() {
   var checked = document.getElementById('audAutoReply').checked;
   document.getElementById('audReplyField').style.display = checked ? 'block' : 'none';
 }
+
 function filterAudience() {
   _audienceSearchKeyword = document.getElementById('audienceSearch').value || '';
   _applyAudienceFilter();
@@ -194,6 +231,7 @@ function filterAudience() {
   _renderAudienceTable();
   _renderAudiencePager();
 }
+
 function _renderAudienceTable() {
   var wrap = document.getElementById('audienceTableWrap');
   var hint = document.getElementById('audienceTotalHint');
@@ -201,7 +239,7 @@ function _renderAudienceTable() {
   var total = _audienceFiltered.length;
   if (hint) hint.textContent = '共 ' + total + ' 筆';
   if (total === 0) {
-    wrap.innerHTML = '<p class="empty">沒有符合的受眾</p>';
+    wrap.innerHTML = '<p class="empty">' + (_audienceAll.length === 0 ? '尚未建立受眾' : '沒有符合的受眾') + '</p>';
     return;
   }
   var start = (_audiencePage - 1) * _audiencePageSize;
@@ -213,7 +251,7 @@ function _renderAudienceTable() {
       var sel = document.getElementById('audienceRichMenu');
       if (sel) {
         var opt = sel.querySelector('option[value="' + row.rich_menu_id + '"]');
-        if (opt) rmName = opt.textContent;
+        if (opt && !opt.getAttribute('data-extra')) rmName = opt.textContent;
       }
       if (rmName === '-') rmName = row.rich_menu_id.substring(0, 12) + '...';
     }
@@ -224,6 +262,7 @@ function _renderAudienceTable() {
       '<td>' + (row.keyword ? escHtml(row.keyword) : '-') + '</td>' +
       '<td>' + (row.count || 0) + ' 人</td>' +
       '<td>' + escHtml(rmName) + '</td>' +
+      '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateTimeText(row.created_at)) + '</td>' +
       '<td style="white-space:nowrap;">' +
         '<button class="btn btn-edit" ' +
           'onclick="editAudience(' + row.index + ',\'' + escJsStr(rowJson) + '\')">編輯</button> ' +
@@ -246,11 +285,13 @@ function _renderAudienceTable() {
         '<th>觸發關鍵字</th>' +
         '<th>人數</th>' +
         '<th>對應圖文選單</th>' +
+        '<th>建立時間</th>' +
         '<th>操作</th>' +
       '</tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
     '</table>';
 }
+
 function _selectAudienceIdText(cell) {
   var range = document.createRange();
   range.selectNodeContents(cell);
@@ -258,9 +299,11 @@ function _selectAudienceIdText(cell) {
   selection.removeAllRanges();
   selection.addRange(range);
 }
+
 function _renderAudiencePager() {
   renderPager('audiencePager', _audienceFiltered.length, _audiencePage, _audiencePageSize, gotoAudiencePage);
 }
+
 function gotoAudiencePage(page) {
   var totalPages = Math.ceil(_audienceFiltered.length / _audiencePageSize);
   if (page < 1 || page > totalPages) return;
@@ -268,9 +311,19 @@ function gotoAudiencePage(page) {
   _renderAudienceTable();
   _renderAudiencePager();
 }
+
+// 移除上次編輯時補上的「目前設定」選項
+function _removeExtraRichMenuOption() {
+  var sel = document.getElementById('audienceRichMenu');
+  if (!sel) return;
+  var extra = sel.querySelector('option[data-extra]');
+  if (extra) extra.remove();
+}
+
 async function openCreateModal() {
   audienceEditIndex = null;
   _currentEditingAudienceId = null;
+  _removeExtraRichMenuOption();
   document.getElementById('audienceModalTitle').textContent = '建立受眾';
   document.getElementById('audienceSaveBtn').textContent    = '建立';
   document.getElementById('audienceName').value     = '';
@@ -282,37 +335,42 @@ async function openCreateModal() {
   document.getElementById('autoReplySection').style.display = 'block';
   document.getElementById('audienceTagSearch').value = '';
   openModal('createModal');
-  await _loadAudienceTagCheckboxOptions();
+  await _loadAudienceTagCheckboxOptions('');
 }
+
 function closeCreateModal() {
   closeModal('createModal');
   audienceEditIndex = null;
   _currentEditingAudienceId = null;
 }
+
 async function editAudience(index, rowJson) {
   var row = JSON.parse(decodeURIComponent(rowJson));
   audienceEditIndex = index;
   _currentEditingAudienceId = row.audience_id;
+  _removeExtraRichMenuOption();
   document.getElementById('audienceModalTitle').textContent = '編輯受眾';
   document.getElementById('audienceSaveBtn').textContent    = '儲存';
   document.getElementById('audienceName').value     = row.name         || '';
   document.getElementById('audienceKeyword').value  = row.keyword      || '';
-  document.getElementById('audienceRichMenu').value = row.rich_menu_id || '';
+  var rmSel = document.getElementById('audienceRichMenu');
+  rmSel.value = row.rich_menu_id || '';
+  // 5g-3：目前設定的選單不在清單中（已刪除或清單讀取失敗）→ 保留為選項，避免儲存時被清掉
+  if (row.rich_menu_id && rmSel.value !== row.rich_menu_id) {
+    var opt = document.createElement('option');
+    opt.value = row.rich_menu_id;
+    opt.textContent = '（目前設定，選單清單中找不到：' + row.rich_menu_id + '）';
+    opt.setAttribute('data-extra', '1');
+    rmSel.appendChild(opt);
+    rmSel.value = row.rich_menu_id;
+  }
   document.getElementById('autoReplySection').style.display = 'none';
   document.getElementById('audienceTagSearch').value = '';
   openModal('createModal');
-  var results = await Promise.all([
-    _loadAudienceTagCheckboxOptions(),
-    apiCall({ action: 'getAudienceTagLinks', audience_id: row.audience_id })
-  ]);
-  var linkResult = results[1];
-  if (linkResult.success) {
-    linkResult.data.forEach(function(tagId) {
-      var cb = document.querySelector('.audienceTagCheckbox[value="' + tagId + '"]');
-      if (cb) cb.checked = true;
-    });
-  }
+  // 標籤清單與目前連結在 _loadAudienceTagCheckboxOptions 內平行讀取並勾選
+  await _loadAudienceTagCheckboxOptions(row.audience_id);
 }
+
 async function saveAudience() {
   var name         = document.getElementById('audienceName').value.trim();
   var keyword      = document.getElementById('audienceKeyword').value.trim();
@@ -326,6 +384,7 @@ async function saveAudience() {
   if (!name) { showToast('請填入受眾名稱', 'error'); return; }
   if (autoReply && !keyword)      { showToast('要同步建立回覆，請先填入觸發關鍵字', 'error'); return; }
   if (autoReply && !replyContent) { showToast('請填入回覆內容', 'error'); return; }
+  var linksOk = _audienceTagLinksOk;  // 先記下：送出期間不受其他操作影響
   var selectedTagIds = Array.prototype.map.call(
     document.querySelectorAll('.audienceTagCheckbox:checked'),
     function(cb) { return cb.value; }
@@ -356,15 +415,19 @@ async function saveAudience() {
     if (result.success) {
       var targetAudienceId = _currentEditingAudienceId || (result.data && result.data.audience_id);
       var tagMsg = '';
-      if (targetAudienceId) {
+      if (targetAudienceId && linksOk) {
         var linkResult = await apiCall({
           action:      'setAudienceTagLinks',
           audience_id: targetAudienceId,
           tag_ids:     selectedTagIds
         });
-        if (linkResult.success && linkResult.data && linkResult.data.pushed > 0) {
+        if (!linkResult.success) {
+          tagMsg = '，但標籤連結儲存失敗：' + (linkResult.message || '');
+        } else if (linkResult.data && linkResult.data.pushed > 0) {
           tagMsg = '，已推播 ' + linkResult.data.pushed + ' 人加入受眾';
         }
+      } else if (targetAudienceId && !linksOk) {
+        tagMsg = '（標籤連結未變更）';
       }
       var wasEdit = (audienceEditIndex !== null);
       closeCreateModal();
@@ -383,18 +446,19 @@ async function saveAudience() {
   }
 }
 
-
 function openImportModal(audienceId, name) {
   currentAudienceId = audienceId;
   document.getElementById('importModalTitle').textContent = '受眾：' + name;
   document.getElementById('importUids').value = '';
   openModal('importModal');
 }
+
 function closeImportModal() {
   closeModal('importModal');
   document.getElementById('importUids').value = '';
   currentAudienceId = null;
 }
+
 async function doImportAudience() {
   var raw  = document.getElementById('importUids').value.trim();
   var uids = raw.split('\n').map(function(u) { return u.trim(); }).filter(Boolean);
@@ -412,6 +476,7 @@ async function doImportAudience() {
     showToast(result.message, 'error');
   }
 }
+
 async function syncCount(audienceId, index) {
   showToast('同步中...');
   var result = await apiCall({ action: 'syncAudienceCount', audience_id: audienceId });
@@ -422,6 +487,7 @@ async function syncCount(audienceId, index) {
     showToast(result.message, 'error');
   }
 }
+
 async function doDeleteAudience(audienceId, index) {
   await confirmAndRun('確定要刪除這個受眾嗎？此操作無法復原。', async function() {
     var result = await apiCall({
@@ -437,6 +503,7 @@ async function doDeleteAudience(audienceId, index) {
     }
   });
 }
+
 async function openMembersModal(audienceId, name) {
   document.getElementById('membersModalTitle').textContent = '受眾：' + name;
   document.getElementById('membersListWrap').innerHTML = '<div class="loading">載入中...</div>';
@@ -463,6 +530,7 @@ async function openMembersModal(audienceId, name) {
       '<tbody>' + rows + '</tbody>' +
     '</table>';
 }
+
 function closeMembersModal() {
   closeModal('membersModal');
 }
