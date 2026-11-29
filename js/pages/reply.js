@@ -5,7 +5,6 @@
 // ============================================================
 
 var _replyAll      = [];
-
 var _replyFiltered = [];
 var _replyPage     = 1;
 var _replyPageSize = 20;
@@ -137,63 +136,22 @@ function toggleReplyAudField() {
   document.getElementById('replyAudField').style.display = checked ? 'block' : 'none';
 }
 
-function _renderReplyTable() {
-  var wrap = document.getElementById('replyTableWrap');
-  var hint = document.getElementById('replyTotalHint');
-  if (!wrap) return;
-
-  var total = _replyFiltered.length;
-  if (hint) hint.textContent = '共 ' + total + ' 筆';
-
-  if (total === 0) {
-    wrap.innerHTML = '<p class="empty">' + (_replyAll.length === 0 ? '尚無自動回覆設定' : '沒有符合的回覆') + '</p>';
-    return;
-  }
-
-  var start = (_replyPage - 1) * _replyPageSize;
-  var page  = _replyFiltered.slice(start, Math.min(start + _replyPageSize, total));
-
-  var rows = page.map(function(r) {
-    var isActive  = r.status === '啟用';
-    // 決定 44：啟用／停用快速切換
-    var toggleBtn = isActive
-      ? '<button class="btn btn-disable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">停用</button>'
-      : '<button class="btn btn-enable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">啟用</button>';
-    return '<tr>' +
-      '<td>' + escHtml(r.keyword) + '</td>' +
-      '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
-        escHtml(r.content) + '</td>' +
-      '<td>' + escHtml(r.start_time) + ' ~ ' + escHtml(r.end_time) + '</td>' +
-      '<td>' + escHtml(r.week) + '</td>' +
-      '<td>' + _statusBadge(isActive) + '</td>' +
-      '<td style="white-space:nowrap;">' +
-        '<span style="display:inline-flex;gap:8px;align-items:center;">' +
-          '<button class="btn btn-edit" onclick="editReply(' + r.index + ')">編輯</button>' +
-          toggleBtn +
-          '<button class="btn btn-danger" onclick="deleteReply(' + r.index + ')">刪除</button>' +
-        '</span>' +
-      '</td>' +
-    '</tr>';
-  }).join('');
-
-  wrap.innerHTML =
-    '<table>' +
-      '<thead><tr>' +
-        '<th>關鍵字</th><th>回覆內容</th><th>時段</th><th>星期</th><th>狀態</th><th>操作</th>' +
-      '</tr></thead>' +
-      '<tbody>' + rows + '</tbody>' +
-    '</table>';
+function _applyReplyFilter() {
+  var kw = _replySearchKeyword.trim().toLowerCase();
+  _replyFiltered = kw
+    ? _replyAll.filter(function(r) {
+        return (r.keyword || '').toLowerCase().includes(kw) ||
+               (r.content || '').toLowerCase().includes(kw);
+      })
+    : _replyAll.slice();
 }
 
-// 決定 44：啟用／停用快速切換。後端以列號定位並比對關鍵字，資料有變動時會擋下並請使用者重新整理
-async function doToggleReplyStatus(index, keyword) {
-  var res = await apiCall({ action: 'toggleReplyStatus', index: index, keyword: keyword });
-  if (res.success) {
-    showToast((res.data && res.data.message) || '狀態已更新', 'success');
-    loadReply(true);
-  } else {
-    showToast(res.message || '操作失敗', 'error');
-  }
+function filterReply() {
+  _replySearchKeyword = document.getElementById('replySearch').value || '';
+  _applyReplyFilter();
+  _replyPage = 1;
+  _renderReplyTable();
+  _renderReplyPager();
 }
 
 function _renderReplyTable() {
