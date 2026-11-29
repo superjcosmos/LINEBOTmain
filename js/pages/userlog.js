@@ -82,9 +82,9 @@ async function resetLog() {
 }
 
 function _buildUserLogTable(data) {
-  var rows = data.map(function(row) {
+  var rows = (data || []).map(function(row) {
     return '<tr>' +
-      '<td>' + escHtml(row.time || "-") + '</td>' +
+      '<td>' + escHtml(formatDateTimeText(row.time)) + '</td>' +
       '<td>' + escHtml(row.name || "-") + '</td>' +
       '<td class="uid-cell">' + escHtml(row.userId || "-") + '</td>' +
       '<td>' + escHtml(row.raw_message || row.keyword || "-") + '</td>' +
