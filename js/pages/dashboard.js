@@ -2,14 +2,14 @@
 
 async function loadDashboard() {
   setContent('mainContent', '<div class="loading">載入儀表板...</div>');
-  const res = await apiCall({ action: 'getDashboardStats' });
+  var res = await apiCall({ action: 'getDashboardStats' });
   if (!res.success) {
-    setContent('mainContent', '<div class="loading">載入失敗</div>');
+    // 5g-4 FE-C：顯示失敗原因（其餘 ES6 寫法留到 5g-5）
+    setContent('mainContent', '<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
     return;
   }
   renderDashboard(res.data);
 }
-
 function renderDashboard(stats) {
   setContent('mainContent', `
     <div class="page-title">儀表板<span style="font-size:13px;font-weight:400;color:#888;margin-left:12px">您的推薦碼：${escHtml(authState.clientId)}</span></div>
