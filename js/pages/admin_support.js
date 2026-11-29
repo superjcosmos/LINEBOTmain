@@ -2,6 +2,8 @@
 // 路徑：js/pages/admin_support.js
 // 功能：管理者客服留言獨立頁面（側邊欄直接進入）
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml
+// ⚠️ 2026-11-29（健檢 5g-4）：讀取失敗時顯示錯誤、不再把側邊欄待回覆數字歸零（原本當成「目前沒有留言」）；
+//    時間改用 formatDateTimeText
 
 var _supportAll      = [];
 var _supportFiltered = [];
@@ -9,8 +11,12 @@ var _supportFilter   = 'all';
 
 async function loadAdminSupport() {
   setContent('<div class="loading">載入客服留言...</div>');
-  var res     = await apiCall({ action: 'getSupportLog', status: 'all' });
-  _supportAll = res.success && Array.isArray(res.data) ? res.data : [];
+  var res = await apiCall({ action: 'getSupportLog', status: 'all' });
+  if (!res.success) {
+    setContent('<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
+    return;
+  }
+  _supportAll = Array.isArray(res.data) ? res.data : [];
   _supportFilter   = 'all';
   _supportFiltered = _supportAll.slice();
 
@@ -56,7 +62,7 @@ function _renderSupportList(tickets) {
           '<div style="font-size:12px;color:#888">' +
             '<span style="margin-right:12px">🏢 ' + escHtml(t.company || t.client_id) + '</span>' +
             '<span style="margin-right:12px">📧 ' + escHtml(t.email) + '</span>' +
-            '<span>🕐 ' + escHtml(t.time) + '</span>' +
+            '<span>🕐 ' + escHtml(formatDateTimeText(t.time)) + '</span>' +
           '</div>' +
         '</div>' +
         statusBadge +
@@ -68,7 +74,7 @@ function _renderSupportList(tickets) {
 
       (t.reply
         ? '<div style="background:#f0f9f4;border-radius:8px;padding:12px;font-size:13px;margin-top:10px;border-left:3px solid #06C755">' +
-            '<div style="font-size:11px;color:#06C755;font-weight:600;margin-bottom:4px">✅ 已回覆（' + escHtml(t.reply_at) + '）</div>' +
+            '<div style="font-size:11px;color:#06C755;font-weight:600;margin-bottom:4px">✅ 已回覆（' + escHtml(formatDateTimeText(t.reply_at)) + '）</div>' +
             '<div style="color:#333;line-height:1.7">' + escHtml(t.reply) + '</div>' +
           '</div>'
         : '') +
