@@ -9,7 +9,7 @@ async function loadMyAccount() {
   setContent('<div class="loading">載入帳號資訊...</div>');
   var res = await apiCall({ action: 'getClientInfo' });
   if (!res.success) {
-    setContent('<div class="loading">載入失敗：' + escHtml(res.message || '') + '</div>');
+    setContent('<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
     return;
   }
   renderMyAccount(res.data);
