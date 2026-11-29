@@ -7,13 +7,21 @@
 //   操作（啟用/停用/刪除/儲存）呼叫後都會無條件重置頁碼跟清空搜尋框，跟
 //   useroverview.js修過的同一根因。改為 loadTag(preserveView) 只有真正
 //   切換到本頁（非preserveView）才重置，操作後的刷新一律保留目前頁碼與搜尋字。
+// ⚠️ 2026-11-22 第 5g-3 批：
+//   ① 清單新增「建立時間」欄；狀態改用 _statusBadge
+//   ② 受眾勾選清單只列未刪除的受眾（F42 後端不接受連結已刪除的受眾）
+//   ③ FE-C：受眾清單或目前連結讀取失敗時顯示提示，且這次儲存不變更連結
+//      （原本會以「全部未勾選」送出，把既有連結清掉）
 // ============================================================
+
 var _tagAll           = [];
 var _tagFiltered      = [];
 var _tagPage          = 1;
 var _tagPageSize      = 20;
 var _tagSearchKeyword = '';
 var tagEditId         = null;
+var _tagAudienceLinksOk = true;  // 受眾勾選清單是否已完整載入；false 時儲存不變更受眾連結
+
 async function loadTag(preserveView) {
   if (!preserveView) setContent('<div class="loading">載入中...</div>');
   var result = await apiCall({ action: 'getTagList' });
@@ -33,6 +41,7 @@ async function loadTag(preserveView) {
   _renderTagTable();
   _renderTagPager();
 }
+
 function _applyTagFilter() {
   var keyword = _tagSearchKeyword.trim().toLowerCase();
   _tagFiltered = !keyword ? _tagAll.slice() : _tagAll.filter(function(row) {
@@ -40,11 +49,13 @@ function _applyTagFilter() {
            (row.keyword  || '').toLowerCase().includes(keyword);
   });
 }
+
 function _clampTagPage() {
   var totalPages = Math.max(1, Math.ceil(_tagFiltered.length / _tagPageSize));
   if (_tagPage > totalPages) _tagPage = totalPages;
   if (_tagPage < 1) _tagPage = 1;
 }
+
 function _buildTagShell() {
   return '' +
     '<h2 class="page-title">標籤管理</h2>' +
@@ -107,25 +118,45 @@ function _buildTagShell() {
       '</div>' +
     '</div>';
 }
-// ── 延遲載入：只有打開 Modal 時才呼叫 getAudienceList，不擋列表頁載入速度 ──
-async function _loadTagAudienceCheckboxOptions() {
+
+// ── 受眾勾選清單（延遲載入：只有打開 Modal 時才讀，不擋列表頁載入速度）──
+// tagId 有值（編輯）時，同時讀取目前的連結並勾選（兩個呼叫平行）。
+// 2026-11-22 5g-3：只列未刪除的受眾；任一讀取失敗 → 顯示提示、_tagAudienceLinksOk = false，
+// saveTagItem 會略過 setTagAudienceLinks，避免以「全部未勾選」清掉既有連結
+async function _loadTagAudienceCheckboxOptions(tagId) {
   var listEl = document.getElementById('tagAudienceCheckList');
   listEl.innerHTML = '<p style="color:#999;font-size:13px;margin:0;">載入受眾中...</p>';
-  var audienceResult = await apiCall({ action: 'getAudienceList' });
-  var html = '';
-  if (audienceResult.success) {
-    audienceResult.data.forEach(function(a) {
-      html +=
-        '<label class="tag-audience-check-item" data-label="' + escHtml((a.name || '').toLowerCase()) + '" ' +
-          'style="display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;cursor:pointer;">' +
-          '<input type="checkbox" value="' + escHtml(a.audience_id) + '" class="tagAudienceCheckbox" ' +
-            'style="width:auto;margin:0;">' +
-          escHtml(a.name) +
-        '</label>';
-    });
+  _tagAudienceLinksOk = false;
+  var calls = [apiCall({ action: 'getAudienceList' })];
+  if (tagId) calls.push(apiCall({ action: 'getTagAudienceLinks', tag_id: tagId }));
+  var results = await Promise.all(calls);
+  var audienceResult = results[0];
+  var linkResult     = tagId ? results[1] : { success: true, data: [] };
+  if (!audienceResult.success || !linkResult.success) {
+    var msg = !audienceResult.success ? audienceResult.message : linkResult.message;
+    listEl.innerHTML = '<p style="color:#e74c3c;font-size:13px;margin:0;">' +
+      '受眾清單或目前的連結載入失敗（' + escHtml(msg || '') + '），這次儲存不會變更受眾連結，請稍後重新開啟。</p>';
+    return;
   }
+  var linked = {};
+  (linkResult.data || []).forEach(function(id) { linked[String(id)] = true; });
+  var audiences = Array.isArray(audienceResult.data) ? audienceResult.data : ((audienceResult.data && audienceResult.data.list) || []);
+  var html = '';
+  audiences.forEach(function(a) {
+    if (a.status === 'deleted' || a.status === 'disabled') return;
+    var id = String(a.audience_id);
+    html +=
+      '<label class="tag-audience-check-item" data-label="' + escHtml((a.name || '').toLowerCase()) + '" ' +
+        'style="display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;cursor:pointer;">' +
+        '<input type="checkbox" value="' + escHtml(id) + '" class="tagAudienceCheckbox" ' +
+          (linked[id] ? 'checked ' : '') + 'style="width:auto;margin:0;">' +
+        escHtml(a.name) +
+      '</label>';
+  });
   listEl.innerHTML = html || '<p style="color:#999;font-size:13px;margin:0;">目前沒有受眾，請先到「受眾管理」建立</p>';
+  _tagAudienceLinksOk = true;
 }
+
 function filterTagAudienceCheckboxes() {
   var keyword = (document.getElementById('tagAudienceSearch').value || '').trim().toLowerCase();
   var items = document.querySelectorAll('.tag-audience-check-item');
@@ -134,6 +165,7 @@ function filterTagAudienceCheckboxes() {
     items[i].style.display = (!keyword || label.indexOf(keyword) !== -1) ? 'flex' : 'none';
   }
 }
+
 function filterTag() {
   _tagSearchKeyword = document.getElementById('tagSearch').value || '';
   _applyTagFilter();
@@ -141,6 +173,7 @@ function filterTag() {
   _renderTagTable();
   _renderTagPager();
 }
+
 function _renderTagTable() {
   var wrap = document.getElementById('tagTableWrap');
   var hint = document.getElementById('tagTotalHint');
@@ -148,7 +181,7 @@ function _renderTagTable() {
   var total = _tagFiltered.length;
   if (hint) hint.textContent = '共 ' + total + ' 筆';
   if (total === 0) {
-    wrap.innerHTML = '<p class="empty">沒有符合的標籤</p>';
+    wrap.innerHTML = '<p class="empty">' + (_tagAll.length === 0 ? '尚未建立標籤' : '沒有符合的標籤') + '</p>';
     return;
   }
   var start = (_tagPage - 1) * _tagPageSize;
@@ -158,7 +191,7 @@ function _renderTagTable() {
     var rowJson = escJsStr(encodeURIComponent(JSON.stringify(row)));
     var usageCount = row.usage_count || 0;
     var isActive = row.status === 'active';
-    // ⚠️ 使用人數>0時隱藏刪除按鈕，避免使用者點了才收到後端拒絕的錯誤訊息（後端仍保留同樣的檢查作為最終防線）
+    // ⚠️ 使用人數>0時鎖住刪除按鈕，避免使用者點了才收到後端拒絕的錯誤訊息（後端仍保留同樣的檢查作為最終防線）
     var deleteBtn = usageCount === 0
       ? '<button class="btn btn-danger" onclick="doDeleteTag(\'' + escHtml(row.tag_id) + '\')">刪除</button>'
       : '<button class="btn btn-danger" disabled title="此標籤還有 ' + usageCount + ' 人使用中，無法刪除">刪除</button>';
@@ -171,9 +204,10 @@ function _renderTagTable() {
       '<td>' + escHtml(row.tag_name) + '</td>' +
       '<td>' + (row.category ? escHtml(row.category) : '-') + '</td>' +
       '<td>' + (row.keyword  ? escHtml(row.keyword)  : '-') + '</td>' +
-      '<td>' + (isActive ? '啟用' : '停用') + '</td>' +
+      '<td>' + _statusBadge(isActive) + '</td>' +
       '<td>' + usageCount + ' 人</td>' +
-    '<td style="white-space:nowrap;">' +
+      '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateTimeText(row.created_at)) + '</td>' +
+      '<td style="white-space:nowrap;">' +
         '<span style="display:inline-flex;gap:8px;align-items:center;">' +
           editBtn + toggleBtn + deleteBtn +
         '</span>' +
@@ -188,11 +222,13 @@ function _renderTagTable() {
         '<th>觸發關鍵字</th>' +
         '<th>狀態</th>' +
         '<th>使用人數</th>' +
+        '<th>建立時間</th>' +
         '<th>操作</th>' +
       '</tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
     '</table>';
 }
+
 async function doToggleTagStatus(tagId) {
   var result = await apiCall({ action: 'toggleTagStatus', tag_id: tagId });
   if (result.success) {
@@ -202,9 +238,11 @@ async function doToggleTagStatus(tagId) {
     showToast(result.message, 'error');
   }
 }
+
 function _renderTagPager() {
   renderPager('tagPager', _tagFiltered.length, _tagPage, _tagPageSize, gotoTagPage);
 }
+
 function gotoTagPage(page) {
   var totalPages = Math.ceil(_tagFiltered.length / _tagPageSize);
   if (page < 1 || page > totalPages) return;
@@ -212,6 +250,7 @@ function gotoTagPage(page) {
   _renderTagTable();
   _renderTagPager();
 }
+
 async function openCreateTagModal() {
   tagEditId = null;
   document.getElementById('tagModalTitle').textContent = '建立標籤';
@@ -223,12 +262,14 @@ async function openCreateTagModal() {
   document.getElementById('tagNote').value     = '';
   document.getElementById('tagAudienceSearch').value = '';
   openModal('tagModal');
-  await _loadTagAudienceCheckboxOptions();
+  await _loadTagAudienceCheckboxOptions('');
 }
+
 function closeCreateTagModal() {
   closeModal('tagModal');
   tagEditId = null;
 }
+
 async function editTag(tagId, rowJson) {
   var row = JSON.parse(decodeURIComponent(rowJson));
   tagEditId = tagId;
@@ -241,19 +282,10 @@ async function editTag(tagId, rowJson) {
   document.getElementById('tagNote').value     = row.note     || '';
   document.getElementById('tagAudienceSearch').value = '';
   openModal('tagModal');
-  // ⚠️ 效能優化：這兩個呼叫互不依賴，改用 Promise.all 平行處理
-  var results = await Promise.all([
-    _loadTagAudienceCheckboxOptions(),
-    apiCall({ action: 'getTagAudienceLinks', tag_id: tagId })
-  ]);
-  var linkResult = results[1];
-  if (linkResult.success) {
-    linkResult.data.forEach(function(audienceId) {
-      var cb = document.querySelector('.tagAudienceCheckbox[value="' + audienceId + '"]');
-      if (cb) cb.checked = true;
-    });
-  }
+  // 受眾清單與目前連結在 _loadTagAudienceCheckboxOptions 內平行讀取並勾選
+  await _loadTagAudienceCheckboxOptions(tagId);
 }
+
 async function saveTagItem() {
   var tagName  = document.getElementById('tagName').value.trim();
   var category = document.getElementById('tagCategory').value.trim();
@@ -261,6 +293,7 @@ async function saveTagItem() {
   var status   = document.getElementById('tagStatus').value;
   var note     = document.getElementById('tagNote').value.trim();
   if (!tagName) { showToast('請填入標籤名稱', 'error'); return; }
+  var linksOk = _tagAudienceLinksOk;  // 先記下：送出期間不受其他操作影響
   var selectedAudienceIds = Array.prototype.map.call(
     document.querySelectorAll('.tagAudienceCheckbox:checked'),
     function(cb) { return cb.value; }
@@ -277,15 +310,19 @@ async function saveTagItem() {
   if (result.success) {
     var targetTagId = tagEditId || (result.data && result.data.tag_id);
     var pushMsg = '';
-    if (targetTagId) {
+    if (targetTagId && linksOk) {
       var linkResult = await apiCall({
         action:        'setTagAudienceLinks',
         tag_id:        targetTagId,
         audience_ids:  selectedAudienceIds
       });
-      if (linkResult.success && linkResult.data && linkResult.data.pushed > 0) {
+      if (!linkResult.success) {
+        pushMsg = '，但受眾連結儲存失敗：' + (linkResult.message || '');
+      } else if (linkResult.data && linkResult.data.pushed > 0) {
         pushMsg = '，已推播 ' + linkResult.data.pushed + ' 人加入受眾';
       }
+    } else if (targetTagId && !linksOk) {
+      pushMsg = '（受眾連結未變更）';
     }
     closeCreateTagModal();
     showToast((result.data && result.data.message ? result.data.message : '儲存成功') + pushMsg, 'success');
@@ -294,6 +331,7 @@ async function saveTagItem() {
     showToast(result.message, 'error');
   }
 }
+
 async function doDeleteTag(tagId) {
   await confirmAndRun('確定要刪除這個標籤嗎？此操作無法復原。', async function() {
     var result = await apiCall({ action: 'deleteTag', tag_id: tagId });
