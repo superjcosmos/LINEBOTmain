@@ -4,25 +4,96 @@
 //    後端 RichMenuSettings 的第 4 欄已正名為 has_image（布林旗標，是否已上傳）。
 //    縮圖改為 render 完成後呼叫 loadThumbnails()，逐一向後端要 Base64 圖片資料，
 //    組成 data URI 塞進對應 <img>。
+// ⚠️ 2026-11-22 第 5g-3 批：
+//   ① 拆成 _buildRichMenuShell（外框與 Modal 只建一次）＋ _renderRichMenuTable（表格依搜尋重畫），
+//      新增搜尋（名稱／選單欄文字／版型）；操作後 loadRichMenu(true) 保留搜尋字
+//   ② 縮圖快取 _rmThumbCache（搜尋重畫時不重抓），以 _rmThumbGen 避免舊請求寫入新快取；
+//      縮圖改背景讀取（silent，不顯示遮罩）
+//   ③ 清單新增「建立時間」欄（RichMenuSettings S 欄；編輯＝重建，時間會更新）
+//   ④ FE-C：載入失敗訊息改用 .empty 樣式
 
-async function loadRichMenu() {
-  setContent('<div class="loading">載入中...</div>');
+var _rmAll           = [];
+var _rmSearchKeyword = '';
+var _rmThumbCache    = {};  // rich_menu_id → data URI（'loading'＝讀取中）；每次 loadRichMenu 清空
+var _rmThumbGen      = 0;   // 每次 loadRichMenu 加 1；舊的縮圖請求回來時若世代不同就丟棄
+
+async function loadRichMenu(preserveView) {
+  if (!preserveView) setContent('<div class="loading">載入中...</div>');
 
   var result = await apiCall({ action: "getRichMenuList" });
 
   if (!result.success) {
-    setContent('<div class="loading">載入失敗：' + escHtml(result.message) + '</div>');
+    setContent('<div class="empty">載入失敗：' + escHtml(result.message || '') + '</div>');
     return;
   }
 
-  var rows = result.data.map(function(row) {
+  _rmAll = result.data || [];
+  _rmThumbCache = {};
+  _rmThumbGen++;
+  if (!preserveView) _rmSearchKeyword = '';
+
+  setContent(_buildRichMenuShell());
+  document.getElementById('rmSearch').value = _rmSearchKeyword;
+  _renderRichMenuTable();
+  updateButtonFields();
+}
+
+function _buildRichMenuShell() {
+  return '' +
+    '<h2 class="page-title">圖文選單</h2>' +
+    '<div class="card">' +
+      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+        '<button class="btn btn-primary" onclick="openRmCreateModal()">＋ 建立圖文選單</button>' +
+        '<input type="text" id="rmSearch"' +
+          ' placeholder="搜尋名稱或選單欄文字..."' +
+          ' oninput="filterRichMenu()"' +
+          ' style="flex:1;min-width:180px;max-width:320px;' +
+                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
+                  'border-radius:8px;font-size:14px;outline:none;">' +
+        '<span id="rmTotalHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+      '</div>' +
+      '<table>' +
+        '<thead><tr>' +
+          '<th>預覽</th>' +
+          '<th>名稱</th>' +
+          '<th>版型</th>' +
+          '<th>選單文字</th>' +
+          '<th>預設</th>' +
+          '<th>建立時間</th>' +
+          '<th>操作</th>' +
+        '</tr></thead>' +
+        '<tbody id="rmTableBody"></tbody>' +
+      '</table>' +
+    '</div>' +
+    _buildRmCreateModal() +
+    _buildUploadModal();
+}
+
+function filterRichMenu() {
+  _rmSearchKeyword = document.getElementById('rmSearch').value || '';
+  _renderRichMenuTable();
+}
+
+function _renderRichMenuTable() {
+  var tbody = document.getElementById('rmTableBody');
+  var hint  = document.getElementById('rmTotalHint');
+  if (!tbody) return;
+
+  var keyword = _rmSearchKeyword.trim().toLowerCase();
+  var list = !keyword ? _rmAll : _rmAll.filter(function(row) {
+    return (String(row.name || '') + ' ' + String(row.display_text || '') + ' ' + String(row.layout || ''))
+      .toLowerCase().indexOf(keyword) !== -1;
+  });
+  if (hint) hint.textContent = '共 ' + list.length + ' 筆';
+
+  var rows = list.map(function(row) {
     var isDefault = row.is_default === "是"
       ? '<span class="tag tag-active">預設</span>'
       : '<button class="btn btn-sync" onclick="setDefault(\'' +
           escHtml(row.rich_menu_id) + '\',' + row.index + ')">設為預設</button>';
 
     // has_image 為 true 時先放預留位置（灰底、無 src），
-    // 實際圖片由下方 loadThumbnails() 非同步取得後才填入
+    // 實際圖片由 loadThumbnails() 非同步取得（或從快取）後才填入
     var thumbnail = row.has_image
       ? '<img id="rmThumb_' + row.index + '" data-rich-menu-id="' + escHtml(row.rich_menu_id) +
           '" style="width:80px;height:30px;object-fit:cover;border-radius:4px;background:#f2f2f2">'
@@ -34,6 +105,7 @@ async function loadRichMenu() {
       '<td>' + escHtml(row.layout) + '</td>' +
       '<td>' + escHtml(row.display_text) + '</td>' +
       '<td>' + isDefault + '</td>' +
+      '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateTimeText(row.created_at)) + '</td>' +
       '<td>' +
         '<button class="btn btn-edit" ' +
           'onclick="editRichMenu(' + row.index + ',\'' +
@@ -46,31 +118,9 @@ async function loadRichMenu() {
     '</tr>';
   }).join("");
 
-  setContent(
-    '<h2 class="page-title">圖文選單</h2>' +
-    '<div class="card">' +
-      '<div class="toolbar">' +
-        '<button class="btn btn-primary" onclick="openRmCreateModal()">＋ 建立圖文選單</button>' +
-      '</div>' +
-      '<table>' +
-        '<thead><tr>' +
-          '<th>預覽</th>' +
-          '<th>名稱</th>' +
-          '<th>版型</th>' +
-          '<th>選單文字</th>' +
-          '<th>預設</th>' +
-          '<th>操作</th>' +
-        '</tr></thead>' +
-        '<tbody>' +
-          (rows || '<tr><td colspan="6" class="empty">尚無圖文選單</td></tr>') +
-        '</tbody>' +
-      '</table>' +
-    '</div>' +
-    _buildRmCreateModal() +
-    _buildUploadModal()
-  );
+  tbody.innerHTML = rows ||
+    '<tr><td colspan="7" class="empty">' + (_rmAll.length === 0 ? '尚無圖文選單' : '沒有符合的圖文選單') + '</td></tr>';
 
-  updateButtonFields();
   loadThumbnails();
 }
 
@@ -78,15 +128,25 @@ async function loadRichMenu() {
 // 縮圖載入（Base64，取代原本的 image_url 靜態連結）
 // ==========================================
 // 逐一向後端取得已上傳圖片的圖文選單縮圖，失敗時保留灰底空白即可，
-// 不特別顯示錯誤訊息，避免干擾列表整體可讀性（單一縮圖失敗不影響其他列）
+// 不特別顯示錯誤訊息，避免干擾列表整體可讀性（單一縮圖失敗不影響其他列）。
+// 2026-11-22：有快取直接用；讀取中不重複發請求；回來後更新畫面上所有同 ID 的縮圖
 function loadThumbnails() {
+  var gen  = _rmThumbGen;
   var imgs = document.querySelectorAll('img[data-rich-menu-id]');
   imgs.forEach(function(img) {
     var richMenuId = img.getAttribute('data-rich-menu-id');
-    apiCall({ action: "getRichMenuImageData", rich_menu_id: richMenuId }).then(function(result) {
-      if (result.success) {
-        img.src = 'data:' + result.data.mime_type + ';base64,' + result.data.data;
-      }
+    var cached = _rmThumbCache[richMenuId];
+    if (cached === 'loading') return;
+    if (cached) { img.src = cached; return; }
+    _rmThumbCache[richMenuId] = 'loading';
+    apiCall({ action: "getRichMenuImageData", rich_menu_id: richMenuId }, { silent: true }).then(function(result) {
+      if (gen !== _rmThumbGen) return;  // 期間已重新載入清單（可能剛上傳新圖），丟棄舊結果
+      if (!result.success) { delete _rmThumbCache[richMenuId]; return; }
+      var uri = 'data:' + result.data.mime_type + ';base64,' + result.data.data;
+      _rmThumbCache[richMenuId] = uri;
+      document.querySelectorAll('img[data-rich-menu-id]').forEach(function(el) {
+        if (el.getAttribute('data-rich-menu-id') === richMenuId) el.src = uri;
+      });
     });
   });
 }
@@ -315,7 +375,7 @@ async function saveRichMenu() {
   if (result.success) {
     closeModal('rmCreateModal');
     showToast(rmEditIndex !== null ? "更新成功，請重新上傳圖片" : "建立成功，請上傳圖片");
-    loadRichMenu();
+    loadRichMenu(true);
   } else {
     showToast(result.message, "error");
   }
@@ -371,7 +431,7 @@ async function uploadImage() {
     if (result.success) {
       closeUploadModal();
       showToast("圖片上傳成功");
-      loadRichMenu();
+      loadRichMenu(true);
     } else {
       showToast(result.message, "error");
     }
@@ -393,7 +453,7 @@ async function setDefault(richMenuId, index) {
 
     if (result.success) {
       showToast("已設為預設圖文選單");
-      loadRichMenu();
+      loadRichMenu(true);
     } else {
       showToast(result.message, "error");
     }
@@ -413,7 +473,7 @@ async function deleteRichMenu(richMenuId, index) {
 
     if (result.success) {
       showToast("已刪除");
-      loadRichMenu();
+      loadRichMenu(true);
     } else {
       showToast(result.message, "error");
     }
