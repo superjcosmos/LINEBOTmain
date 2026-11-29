@@ -8,95 +8,58 @@
 //   「會員點數」按鈕打開Modal（非preserveView）才重置分頁與搜尋字，
 //   Modal內操作後的刷新一律保留目前頁碼與搜尋字。
 // ⚠️ 2026-11-14 第 4e 批 F69：兌換貼標下拉改用 buildTagSelectOptions（已停用的既有設定不會被清掉）
+// ⚠️ 2026-11-22 第 5g-3 批：
+//   ① _renderLoyaltyMain 拆成 _buildLoyaltyShell（外框與 Modal 只建一次）＋
+//      _renderLoyaltyCardTable（表格依搜尋／顯示停用重畫）；新增點數卡搜尋；
+//      新增與顯示停用按鈕移到工具列；操作後 loadLoyalty(true) 保留搜尋字
+//   ② 清單新增「建立時間」欄；狀態改用 _statusBadge；會員「最後記錄」改用 formatDateTimeText
+//   ③ FE-C：清單、會員點數、貼標用標籤清單讀取失敗時顯示錯誤；
+//      用戶搜尋快取只存成功結果（原本失敗一次後永遠是空清單）
 // ============================================================
+
 var _loyaltyCards      = [];
 var _loyaltyUserAll    = [];
 var _loyaltyUserFilt   = [];
 var _loyaltyUserPage   = 1;
 var _loyaltyPageSize   = 15;
-var _loyaltySearchKeyword = '';
-var _loyaltyActiveCard = null; // 目前查看的卡
+var _loyaltySearchKeyword = '';  // 會員點數 Modal 的搜尋字
+var _loyaltyActiveCard = null;   // 目前查看的卡
 var _loyaltyShowDisabled = false; // 顯示已停用點數卡開關（2026-08-30 新增）
-async function loadLoyalty() {
-  setContent('<div class="loading">載入點數卡管理...</div>');
+var _loyaltyCardKeyword  = '';    // 點數卡清單的搜尋字（2026-11-22）
+
+async function loadLoyalty(preserveView) {
+  if (!preserveView) setContent('<div class="loading">載入點數卡管理...</div>');
   var res = await apiCall({ action: 'getLoyaltyCardList' });
-  if (!res.success) { setContent('<div class="loading">載入失敗</div>'); return; }
+  if (!res.success) {
+    setContent('<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
+    return;
+  }
   _loyaltyCards = res.data || [];
-  _renderLoyaltyMain();
+  if (!preserveView) _loyaltyCardKeyword = '';
+  setContent(_buildLoyaltyShell());
+  document.getElementById('loyaltyCardSearch').value = _loyaltyCardKeyword;
+  _renderLoyaltyCardTable();
 }
+
 // ══════════════════════════════════════════
-// 主頁：點數卡清單
+// 主頁：外框（只建一次）＋ 點數卡清單
 // ══════════════════════════════════════════
-function _renderLoyaltyMain() {
-  var disabledCount = _loyaltyCards.filter(function(c) { return c.status !== 'active'; }).length;
-  var visibleIdx = [];
-  _loyaltyCards.forEach(function(c, idx) {
-    if (_loyaltyShowDisabled || c.status === 'active') visibleIdx.push(idx);
-  });
-  var cardRows = visibleIdx.map(function(idx) {
-    var c = _loyaltyCards[idx];
-    var modeLbl = c.mode === 'stamp' ? '集點' : c.mode === 'deduct' ? '儲值扣點' : '雙模式';
-    var modeColor = c.mode === 'stamp' ? '#D85A30' : c.mode === 'deduct' ? '#1D9E75' : '#534AB7';
-    var statusBadge = c.status === 'active'
-      ? '<span style="background:#e6f9f0;color:#1D9E75;border-radius:20px;padding:2px 10px;font-size:12px">啟用中</span>'
-      : '<span style="background:#f5f5f5;color:#aaa;border-radius:20px;padding:2px 10px;font-size:12px">已停用</span>';
-    var antiTags = [];
-    if (c.daily_limit      > 0) antiTags.push('每日 ' + c.daily_limit + ' 點上限');
-    if (c.cooldown_minutes > 0) antiTags.push('冷卻 ' + c.cooldown_minutes + ' 分');
-    if (c.manual_only)          antiTags.push('手動模式');
-    var antiHtml = antiTags.length ? antiTags.map(function(t) {
-      return '<span style="background:#f0eeff;color:#534AB7;border-radius:10px;padding:1px 8px;font-size:11px">' + t + '</span>';
-    }).join(' ') : '-';
-    var logCount  = c.log_count || 0;
-    var usageHtml = logCount > 0
-      ? '<span style="color:#534AB7;font-size:12px">已有 ' + logCount + ' 筆記錄</span>'
-      : '<span style="color:#aaa;font-size:12px">尚未使用</span>';
-    var deleteBtn = logCount === 0
-      ? '<button class="btn btn-danger btn-sm" onclick="deleteCard(' + idx + ')">刪除</button>'
-      : '<button class="btn btn-danger btn-sm" disabled title="此點數卡已有 ' + logCount + ' 筆集點/兌換紀錄，無法刪除，請改用停用">刪除</button>';
-    var toggleBtn = c.status === 'active'
-      ? '<button class="btn btn-disable btn-sm" onclick="toggleCard(' + idx + ')">停用</button>'
-      : '<button class="btn btn-enable btn-sm" onclick="toggleCard(' + idx + ')">啟用</button>';
-    return '<tr>' +
-      '<td><strong>' + escHtml(c.card_name) + '</strong><br><span style="font-size:11px;color:#aaa">' + escHtml(c.card_id) + '</span></td>' +
-      '<td><span style="color:' + modeColor + ';font-weight:600">' + modeLbl + '</span></td>' +
-      '<td style="font-size:12px">' +
-        (c.stamp_keyword  ? '集點：' + escHtml(c.stamp_keyword)  + '<br>' : '') +
-        (c.check_keyword  ? '查詢：' + escHtml(c.check_keyword)  + '<br>' : '') +
-        (c.redeem_keyword ? '兌換：' + escHtml(c.redeem_keyword) + '<br>' : '') +
-        (c.deduct_keyword ? '扣點：' + escHtml(c.deduct_keyword) : '') +
-      '</td>' +
-      '<td>' + antiHtml + '</td>' +
-      '<td>' + statusBadge + '</td>' +
-      '<td>' + usageHtml + '</td>' +
-      '<td style="text-align:center">' +
-        '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center">' +
-          '<button class="btn btn-sync btn-sm" onclick="viewLoyaltyCard(' + idx + ')">會員點數</button>' +
-          '<button class="btn btn-edit btn-sm" onclick="editLoyaltyCard(' + idx + ')">編輯</button>' +
-          toggleBtn +
-          deleteBtn +
-        '</span>' +
-      '</td>' +
-    '</tr>';
-  }).join('');
-  setContent(
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">' +
-      '<h2 class="page-title" style="margin:0">點數卡管理</h2>' +
-      '<div>' +
-        (disabledCount > 0
-          ? '<button class="btn btn-sync btn-sm" onclick="toggleShowDisabledCards()" style="margin-right:8px">' +
-              (_loyaltyShowDisabled ? '隱藏已停用點數卡' : '顯示已停用點數卡（' + disabledCount + '）') +
-            '</button>'
-          : '') +
-        '<button class="btn btn-primary" onclick="openCardModal()">＋ 新增點數卡</button>' +
-      '</div>' +
-    '</div>' +
+function _buildLoyaltyShell() {
+  return '' +
+    '<h2 class="page-title">點數卡管理</h2>' +
     '<div class="card">' +
-      (visibleIdx.length === 0
-        ? '<p class="empty">' + (_loyaltyCards.length === 0 ? '尚未建立任何點數卡，點右上角新增' : '目前沒有啟用中的點數卡') + '</p>'
-        : '<table class="table"><thead><tr>' +
-            '<th>卡片名稱</th><th>模式</th><th>關鍵字</th><th>防刷設定</th><th>狀態</th><th>使用狀況</th><th style="text-align:center">操作</th>' +
-          '</tr></thead><tbody>' + cardRows + '</tbody></table>') +
+      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+        '<button class="btn btn-primary" onclick="openCardModal()">＋ 新增點數卡</button>' +
+        '<input type="text" id="loyaltyCardSearch"' +
+          ' placeholder="搜尋卡片名稱、ID 或關鍵字..."' +
+          ' oninput="filterLoyaltyCards()"' +
+          ' style="flex:1;min-width:180px;max-width:320px;' +
+                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
+                  'border-radius:8px;font-size:14px;outline:none;">' +
+        '<button class="btn btn-sync" id="loyaltyToggleDisabledBtn" onclick="toggleShowDisabledCards()" style="display:none;"></button>' +
+        '<span id="loyaltyCardHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+      '</div>' +
+      '<div id="loyaltyCardTableWrap"></div>' +
     '</div>' +
     '<div class="modal-overlay" id="cardModal">' +
       '<div class="modal" style="max-width:540px;max-height:90vh;overflow-y:auto">' +
@@ -142,16 +105,116 @@ function _renderLoyaltyMain() {
           '<button class="btn btn-primary" onclick="submitAdjustPoints()">確認</button>' +
         '</div>' +
       '</div>' +
-    '</div>'
-  );
+    '</div>';
 }
+
+function _renderLoyaltyCardTable() {
+  var wrap = document.getElementById('loyaltyCardTableWrap');
+  var hint = document.getElementById('loyaltyCardHint');
+  if (!wrap) return;
+  var keyword = _loyaltyCardKeyword.trim().toLowerCase();
+  var disabledCount = _loyaltyCards.filter(function(c) { return c.status !== 'active'; }).length;
+  // visibleIdx 存的是 _loyaltyCards 的原始索引，按鈕的 idx 參數照舊對應
+  var visibleIdx = [];
+  _loyaltyCards.forEach(function(c, idx) {
+    if (!_loyaltyShowDisabled && c.status !== 'active') return;
+    if (keyword) {
+      var text = [c.card_name, c.card_id, c.stamp_keyword, c.check_keyword, c.redeem_keyword, c.deduct_keyword]
+        .join(' ').toLowerCase();
+      if (text.indexOf(keyword) === -1) return;
+    }
+    visibleIdx.push(idx);
+  });
+  if (hint) hint.textContent = '共 ' + visibleIdx.length + ' 張';
+
+  var btn = document.getElementById('loyaltyToggleDisabledBtn');
+  if (btn) {
+    if (disabledCount === 0) {
+      btn.style.display = 'none';
+    } else {
+      btn.style.display = '';
+      btn.textContent = _loyaltyShowDisabled ? '隱藏已停用' : '顯示已停用（' + disabledCount + '）';
+    }
+  }
+
+  if (visibleIdx.length === 0) {
+    var emptyText = _loyaltyCards.length === 0 ? '尚未建立任何點數卡，點「＋ 新增點數卡」建立'
+      : keyword ? '沒有符合的點數卡'
+      : '目前沒有啟用中的點數卡';
+    wrap.innerHTML = '<p class="empty">' + emptyText + '</p>';
+    return;
+  }
+
+  var cardRows = visibleIdx.map(function(idx) {
+    var c = _loyaltyCards[idx];
+    var modeLbl = c.mode === 'stamp' ? '集點' : c.mode === 'deduct' ? '儲值扣點' : '雙模式';
+    var modeColor = c.mode === 'stamp' ? '#D85A30' : c.mode === 'deduct' ? '#1D9E75' : '#534AB7';
+    var antiTags = [];
+    if (c.daily_limit      > 0) antiTags.push('每日 ' + c.daily_limit + ' 點上限');
+    if (c.cooldown_minutes > 0) antiTags.push('冷卻 ' + c.cooldown_minutes + ' 分');
+    if (c.manual_only)          antiTags.push('手動模式');
+    var antiHtml = antiTags.length ? antiTags.map(function(t) {
+      return '<span style="background:#f0eeff;color:#534AB7;border-radius:10px;padding:1px 8px;font-size:11px">' + t + '</span>';
+    }).join(' ') : '-';
+    var logCount  = c.log_count || 0;
+    var usageHtml = logCount > 0
+      ? '<span style="color:#534AB7;font-size:12px">已有 ' + logCount + ' 筆記錄</span>'
+      : '<span style="color:#aaa;font-size:12px">尚未使用</span>';
+    var deleteBtn = logCount === 0
+      ? '<button class="btn btn-danger btn-sm" onclick="deleteCard(' + idx + ')">刪除</button>'
+      : '<button class="btn btn-danger btn-sm" disabled title="此點數卡已有 ' + logCount + ' 筆集點/兌換紀錄，無法刪除，請改用停用">刪除</button>';
+    var toggleBtn = c.status === 'active'
+      ? '<button class="btn btn-disable btn-sm" onclick="toggleCard(' + idx + ')">停用</button>'
+      : '<button class="btn btn-enable btn-sm" onclick="toggleCard(' + idx + ')">啟用</button>';
+    return '<tr>' +
+      '<td><strong>' + escHtml(c.card_name) + '</strong><br><span style="font-size:11px;color:#aaa">' + escHtml(c.card_id) + '</span></td>' +
+      '<td><span style="color:' + modeColor + ';font-weight:600">' + modeLbl + '</span></td>' +
+      '<td style="font-size:12px">' +
+        (c.stamp_keyword  ? '集點：' + escHtml(c.stamp_keyword)  + '<br>' : '') +
+        (c.check_keyword  ? '查詢：' + escHtml(c.check_keyword)  + '<br>' : '') +
+        (c.redeem_keyword ? '兌換：' + escHtml(c.redeem_keyword) + '<br>' : '') +
+        (c.deduct_keyword ? '扣點：' + escHtml(c.deduct_keyword) : '') +
+      '</td>' +
+      '<td>' + antiHtml + '</td>' +
+      '<td>' + _statusBadge(c.status === 'active') + '</td>' +
+      '<td>' + usageHtml + '</td>' +
+      '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateTimeText(c.created_at)) + '</td>' +
+      '<td style="text-align:center">' +
+        '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center">' +
+          '<button class="btn btn-sync btn-sm" onclick="viewLoyaltyCard(' + idx + ')">會員點數</button>' +
+          '<button class="btn btn-edit btn-sm" onclick="editLoyaltyCard(' + idx + ')">編輯</button>' +
+          toggleBtn +
+          deleteBtn +
+        '</span>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+
+  wrap.innerHTML =
+    '<table class="table"><thead><tr>' +
+      '<th>卡片名稱</th><th>模式</th><th>關鍵字</th><th>防刷設定</th><th>狀態</th><th>使用狀況</th><th>建立時間</th><th style="text-align:center">操作</th>' +
+    '</tr></thead><tbody>' + cardRows + '</tbody></table>';
+}
+
+function filterLoyaltyCards() {
+  _loyaltyCardKeyword = document.getElementById('loyaltyCardSearch').value || '';
+  _renderLoyaltyCardTable();
+}
+
 var _userLogCache = null;
+
 async function _ensureUserLogCache() {
   if (_userLogCache) return _userLogCache;
   var res = await apiCall({ action: 'getUserLogListForLoyalty' });
-  _userLogCache = res.success ? (res.data || []) : [];
+  if (!res.success) {
+    // 2026-11-22 FE-C：失敗時不存快取（原本存成空陣列，之後永遠搜不到人）
+    showToast('用戶清單載入失敗：' + (res.message || ''), 'error');
+    return [];
+  }
+  _userLogCache = res.data || [];
   return _userLogCache;
 }
+
 async function searchUserLogForAdjust() {
   var kw = (document.getElementById('adjustUserSearch').value || '').trim().toLowerCase();
   var dropdown = document.getElementById('adjustUserDropdown');
@@ -175,16 +238,19 @@ async function searchUserLogForAdjust() {
   }).join('');
   dropdown.style.display = 'block';
 }
+
 function selectAdjustUser(userId, displayName) {
   document.getElementById('adjustUserId').value      = userId;
   document.getElementById('adjustDisplayName').value = displayName;
   document.getElementById('adjustUserSearch').value  = displayName ? (displayName + '（' + userId + '）') : userId;
   document.getElementById('adjustUserDropdown').style.display = 'none';
 }
+
 // ══════════════════════════════════════════
 // 新增 / 編輯 Modal
 // ══════════════════════════════════════════
 var _editingCard = null;
+
 async function openCardModal(card) {
   _editingCard = card || null;
   var c = card || {};
@@ -193,11 +259,18 @@ async function openCardModal(card) {
   document.getElementById('cardModalForm').innerHTML = '<div class="loading">載入中...</div>';
   openModal('cardModal');
   var tagRes  = await apiCall({ action: 'getTagList' });
+  if (!tagRes.success) {
+    // 既有設定仍會由 buildTagSelectOptions 保留為選項，儲存不會被清掉
+    showToast('標籤清單載入失敗，「兌換成功自動貼標籤」的選項可能不完整：' + (tagRes.message || ''), 'error');
+  }
   var tagList = tagRes.success ? (tagRes.data || []) : []; // F69：不先過濾，由 buildTagSelectOptions 處理
   document.getElementById('cardModalForm').innerHTML = _buildCardForm(c, m, tagList);
 }
+
 function editLoyaltyCard(idx) { openCardModal(_loyaltyCards[idx]); }
+
 function closeCardModal()     { closeModal('cardModal'); }
+
 function _buildCardForm(c, m, tagList) {
   var showStamp  = m === 'stamp'  || m === 'both';
   var showDeduct = m === 'deduct' || m === 'both';
@@ -225,6 +298,7 @@ function _buildCardForm(c, m, tagList) {
       '</div>' +
     '</div>';
 }
+
 function _buildModeFields(c, m) {
   var showStamp  = m === 'stamp'  || m === 'both';
   var showDeduct = m === 'deduct' || m === 'both';
@@ -239,12 +313,15 @@ function _buildModeFields(c, m) {
     : '') +
   '<div class="form-group"><label>點數有效天數（0 = 不限）</label><input type="number" id="cfExpireDays" min="0" value="' + (c.expire_days || 0) + '"></div>';
 }
+
 function refreshCardForm() {
   var m = document.getElementById('cfMode').value;
   var c = _editingCard || {};
   document.getElementById('cfModeFields').innerHTML = _buildModeFields(c, m);
 }
+
 function _getVal(id, def) { var el = document.getElementById(id); return el ? el.value : (def || ''); }
+
 async function submitCardModal() {
   var m         = _getVal('cfMode', 'stamp');
   var cardName  = _getVal('cfCardName').trim();
@@ -282,37 +359,39 @@ async function submitCardModal() {
   if (res.success) {
     showToast(_editingCard ? '已更新' : '新增成功', 'success');
     closeCardModal();
-    loadLoyalty();
+    loadLoyalty(true);
   } else {
     showToast(res.message || '儲存失敗', 'error');
   }
 }
+
 // ── 停用/啟用 ──
 async function toggleCard(idx) {
   var c   = _loyaltyCards[idx];
   var act = c.status === 'active' ? '停用' : '啟用';
   await confirmAndRun(act + '「' + c.card_name + '」？', async function() {
     var res = await apiCall({ action: 'toggleLoyaltyCard', card_id: c.card_id });
-    if (res.success) { showToast(act + '成功', 'success'); loadLoyalty(); }
+    if (res.success) { showToast(act + '成功', 'success'); loadLoyalty(true); }
     else showToast(res.message || '操作失敗', 'error');
   });
 }
 
-//── 單獨顯示停用 ──
+// ── 顯示／隱藏已停用 ──
 function toggleShowDisabledCards() {
   _loyaltyShowDisabled = !_loyaltyShowDisabled;
-  _renderLoyaltyMain();
+  _renderLoyaltyCardTable();
 }
 
 // ── 刪除 ──
 async function deleteCard(idx) {
   var c = _loyaltyCards[idx];
-    await confirmAndRun('確定刪除「' + c.card_name + '」？\n此點數卡尚無任何集點紀錄，刪除後無法復原。', async function() {
+  await confirmAndRun('確定刪除「' + c.card_name + '」？\n此點數卡尚無任何集點紀錄，刪除後無法復原。', async function() {
     var res = await apiCall({ action: 'deleteLoyaltyCard', card_id: c.card_id });
-    if (res.success) { showToast('已刪除', 'success'); loadLoyalty(); }
+    if (res.success) { showToast('已刪除', 'success'); loadLoyalty(true); }
     else showToast(res.message || '刪除失敗', 'error');
   });
 }
+
 // ══════════════════════════════════════════
 // 會員點數查詢 Modal
 // ══════════════════════════════════════════
@@ -323,7 +402,14 @@ async function viewLoyaltyCard(idx, preserveView) {
   if (!preserveView) openModal('userPointsModal');
   document.getElementById('loyaltyUserTable').innerHTML = '<p style="color:#888;font-size:13px">載入中...</p>';
   var res = await apiCall({ action: 'getLoyaltyUserList', card_id: c.card_id });
-  _loyaltyUserAll = res.success ? (res.data || []) : [];
+  if (!res.success) {
+    // 2026-11-22 FE-C：不當成「尚無點數記錄」
+    document.getElementById('loyaltyUserHint').textContent = '';
+    document.getElementById('loyaltyUserPager').innerHTML  = '';
+    document.getElementById('loyaltyUserTable').innerHTML  = '<p class="empty">載入失敗：' + escHtml(res.message || '') + '</p>';
+    return;
+  }
+  _loyaltyUserAll = res.data || [];
   if (!preserveView) {
     _loyaltySearchKeyword = '';
     _loyaltyUserPage = 1;
@@ -334,28 +420,32 @@ async function viewLoyaltyCard(idx, preserveView) {
   _renderLoyaltyUserTable();
   _renderLoyaltyUserPager();
 }
+
 function _applyLoyaltyUserFilter() {
   var keyword = _loyaltySearchKeyword.trim().toLowerCase();
   _loyaltyUserFilt = !keyword ? _loyaltyUserAll.slice() : _loyaltyUserAll.filter(function(u) {
     return (u.display_name || '').toLowerCase().includes(keyword) || (u.user_id || '').toLowerCase().includes(keyword);
   });
 }
+
 function _clampLoyaltyUserPage() {
   var totalPages = Math.max(1, Math.ceil(_loyaltyUserFilt.length / _loyaltyPageSize));
   if (_loyaltyUserPage > totalPages) _loyaltyUserPage = totalPages;
   if (_loyaltyUserPage < 1) _loyaltyUserPage = 1;
 }
+
 function closeUserPointsModal() {
   closeModal('userPointsModal');
   _loyaltyActiveCard = null;
 }
+
 function _renderLoyaltyUserTable() {
   var wrap = document.getElementById('loyaltyUserTable');
   var hint = document.getElementById('loyaltyUserHint');
   if (!wrap) return;
   var total = _loyaltyUserFilt.length;
   if (hint) hint.textContent = '共 ' + total + ' 位會員';
-  if (total === 0) { wrap.innerHTML = '<p class="empty">尚無點數記錄</p>'; return; }
+  if (total === 0) { wrap.innerHTML = '<p class="empty">' + (_loyaltyUserAll.length === 0 ? '尚無點數記錄' : '沒有符合的會員') + '</p>'; return; }
   var start = (_loyaltyUserPage - 1) * _loyaltyPageSize;
   var page  = _loyaltyUserFilt.slice(start, start + _loyaltyPageSize);
   var rows  = page.map(function(u, idx) {
@@ -363,7 +453,7 @@ function _renderLoyaltyUserTable() {
       '<td>' + escHtml(u.display_name || '-') + '</td>' +
       '<td style="font-size:11px;color:#888">' + escHtml(u.user_id) + '</td>' +
       '<td style="text-align:center;font-weight:600;color:#534AB7;font-size:16px">' + u.balance + '</td>' +
-      '<td style="font-size:12px;color:#aaa">' + escHtml(u.last_time) + '</td>' +
+      '<td style="font-size:12px;color:#aaa;white-space:nowrap;">' + escHtml(formatDateTimeText(u.last_time)) + '</td>' +
       '<td style="text-align:center">' +
         '<button onclick="openAdjustModalForUser(' + (start + idx) + ')" ' +
           'style="font-size:12px;padding:4px 10px;border:1px solid #534AB7;color:#534AB7;background:#fff;border-radius:6px;cursor:pointer">調整點數</button>' +
@@ -372,10 +462,13 @@ function _renderLoyaltyUserTable() {
   }).join('');
   wrap.innerHTML = '<table class="table"><thead><tr><th>姓名</th><th>UID</th><th style="text-align:center">點數</th><th>最後記錄</th><th style="text-align:center">操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
 }
+
 function _renderLoyaltyUserPager() {
   renderPager('loyaltyUserPager', _loyaltyUserFilt.length, _loyaltyUserPage, _loyaltyPageSize, goLoyaltyPage);
 }
+
 function goLoyaltyPage(p) { _loyaltyUserPage = p; _renderLoyaltyUserTable(); _renderLoyaltyUserPager(); }
+
 function filterLoyaltyUsers() {
   _loyaltySearchKeyword = document.getElementById('loyaltySearch').value || '';
   _applyLoyaltyUserFilter();
@@ -383,6 +476,7 @@ function filterLoyaltyUsers() {
   _renderLoyaltyUserTable();
   _renderLoyaltyUserPager();
 }
+
 // ══════════════════════════════════════════
 // 調整點數 Modal
 // ══════════════════════════════════════════
@@ -398,6 +492,7 @@ function openAdjustModalForUser(idx) {
   document.getElementById('adjustNote').value   = '';
   openModal('adjustPointsModal');
 }
+
 function openAdjustModalNew() {
   if (!_loyaltyActiveCard) return;
   document.getElementById('adjustCardId').value      = _loyaltyActiveCard.card_id;
@@ -409,7 +504,9 @@ function openAdjustModalNew() {
   document.getElementById('adjustNote').value   = '';
   openModal('adjustPointsModal');
 }
+
 function closeAdjustModal() { closeModal('adjustPointsModal'); }
+
 async function submitAdjustPoints() {
   var cardId      = document.getElementById('adjustCardId').value;
   var userId      = document.getElementById('adjustUserId').value.trim();
@@ -428,4 +525,3 @@ async function submitAdjustPoints() {
     showToast(res.message || '調整失敗', 'error');
   }
 }
-// escHtml() 已移至 js/utils/dom.js 全域共用，此處不再重複定義
