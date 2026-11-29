@@ -18,8 +18,12 @@ function loadBlacklist() {
 
 async function fetchBlacklist() {
   var res = await apiCall({ action: 'getBlacklist' });
-  if (!res.success) { showToast(res.message || '載入失敗', 'error'); return; }
-  _blacklistData = res.data.list || [];
+  if (!res.success) {
+    // 5g-4 FE-C：原本只跳提示，畫面停在「載入中...」
+    setContent('blacklist-content', '<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
+    return;
+  }
+  _blacklistData = (res.data && res.data.list) || [];
   renderBlacklist();
 }
 
