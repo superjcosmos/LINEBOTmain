@@ -2,41 +2,50 @@
 // 路徑：js/pages/support.js
 // 功能：客戶留言頁（登入後側邊欄）
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml
+// ⚠️ 2026-11-29（健檢 5g-4）：留言記錄讀取失敗時顯示錯誤（原本當成「尚無留言記錄」）；時間改用 formatDateTimeText
 
 async function loadSupport() {
   setContent('<div class="loading">載入客服留言...</div>');
   var histRes = await apiCall({ action: 'getMySupportLog' });
   var history = [];
+  var loadError = '';
   if (histRes.success && Array.isArray(histRes.data)) {
     history = histRes.data.filter(function(r) {
       return r.client_id === authState.clientId;
     });
+  } else if (!histRes.success) {
+    loadError = histRes.message || '載入失敗';
   }
-  setContent(_buildSupportPage(history));
+  setContent(_buildSupportPage(history, loadError));
 }
 
-function _buildSupportPage(history) {
-  var histRows = history.length === 0
-    ? '<p class="empty">尚無留言記錄</p>'
-    : history.map(function(r) {
-        var statusBadge = r.status === 'replied'
-          ? '<span style="background:#06C755;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">已回覆</span>'
-          : '<span style="background:#f39c12;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">待回覆</span>';
-        return '<div class="card" style="margin-bottom:12px;padding:16px">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-            '<div style="font-weight:600;font-size:14px">' + escHtml(r.subject) + '</div>' +
-            statusBadge +
-          '</div>' +
-          '<div style="font-size:13px;color:#555;margin-bottom:8px;line-height:1.6">' + escHtml(r.message) + '</div>' +
-          '<div style="font-size:11px;color:#aaa">' + escHtml(r.time) + '</div>' +
-          (r.reply
-            ? '<div style="margin-top:12px;padding:12px;background:#f0f9f4;border-radius:8px;border-left:3px solid #06C755">' +
-                '<div style="font-size:11px;color:#06C755;font-weight:600;margin-bottom:4px">✅ 客服回覆（' + escHtml(r.reply_at) + '）</div>' +
-                '<div style="font-size:13px;color:#333;line-height:1.6">' + escHtml(r.reply) + '</div>' +
-              '</div>'
-            : '') +
-        '</div>';
-      }).join('');
+function _buildSupportPage(history, loadError) {
+  var histRows;
+  if (loadError) {
+    histRows = '<p class="empty">留言記錄載入失敗：' + escHtml(loadError) + '</p>';
+  } else if (history.length === 0) {
+    histRows = '<p class="empty">尚無留言記錄</p>';
+  } else {
+    histRows = history.map(function(r) {
+      var statusBadge = r.status === 'replied'
+        ? '<span style="background:#06C755;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">已回覆</span>'
+        : '<span style="background:#f39c12;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">待回覆</span>';
+      return '<div class="card" style="margin-bottom:12px;padding:16px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+          '<div style="font-weight:600;font-size:14px">' + escHtml(r.subject) + '</div>' +
+          statusBadge +
+        '</div>' +
+        '<div style="font-size:13px;color:#555;margin-bottom:8px;line-height:1.6">' + escHtml(r.message) + '</div>' +
+        '<div style="font-size:11px;color:#aaa">' + escHtml(formatDateTimeText(r.time)) + '</div>' +
+        (r.reply
+          ? '<div style="margin-top:12px;padding:12px;background:#f0f9f4;border-radius:8px;border-left:3px solid #06C755">' +
+              '<div style="font-size:11px;color:#06C755;font-weight:600;margin-bottom:4px">✅ 客服回覆（' + escHtml(formatDateTimeText(r.reply_at)) + '）</div>' +
+              '<div style="font-size:13px;color:#333;line-height:1.6">' + escHtml(r.reply) + '</div>' +
+            '</div>'
+          : '') +
+      '</div>';
+    }).join('');
+  }
 
   return '' +
   '<h2 class="page-title">💬 聯絡我們</h2>' +
