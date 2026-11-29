@@ -28,24 +28,38 @@ async function loadExport() {
   );
   await _loadAudienceOptions();
 }
+
 async function _loadAudienceOptions() {
   var select = document.getElementById('export-audience-id');
   if (!select) return;
+  var res;
   try {
-    var res = await apiCall({ action: 'getAudienceList' });
-    if (!res.success) return;
-    // res.data 是陣列，欄位是 name（不是 audience_name）
-    var list = Array.isArray(res.data) ? res.data : [];
-    list.forEach(function(a) {
-      var opt = document.createElement('option');
-      opt.value       = a.audience_id;
-      opt.textContent = a.name + '（' + (a.count || 0) + ' 人）';
-      select.appendChild(opt);
-    });
+    res = await apiCall({ action: 'getAudienceList' });
   } catch (e) {
-    showToast('受眾清單載入失敗', 'error');
+    res = { success: false, message: String(e) };
   }
+  if (!res.success) {
+    // 5g-4 FE-C：原本靜靜只剩「全部受眾」，看起來像沒有受眾
+    var failOpt = document.createElement('option');
+    failOpt.value       = '';
+    failOpt.disabled    = true;
+    failOpt.textContent = '（受眾清單載入失敗，請重新整理頁面）';
+    select.appendChild(failOpt);
+    showToast('受眾清單載入失敗：' + (res.message || ''), 'error');
+    return;
+  }
+  // res.data 是陣列，欄位是 name（不是 audience_name）
+  // 5g-4：已刪除的受眾保留（匯出是唯讀），名稱後加註「（已刪除）」
+  var list = Array.isArray(res.data) ? res.data : [];
+  list.forEach(function(a) {
+    var opt = document.createElement('option');
+    opt.value       = a.audience_id;
+    opt.textContent = String(a.name || '') + '（' + (a.count || 0) + ' 人）' +
+      (a.status === 'deleted' ? '（已刪除）' : '');
+    select.appendChild(opt);
+  });
 }
+
 async function doExportUserLog() {
   var startDate = document.getElementById('export-start').value;
   var endDate   = document.getElementById('export-end').value;
