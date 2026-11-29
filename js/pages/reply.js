@@ -1,16 +1,19 @@
 // ============================================================
 // js/pages/reply.js
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml / confirmAndRun / renderPager
+// ⚠️ 2026-11-22 第 5g-3 批：啟用／停用按鈕（toggleReplyStatus）、狀態改用 _statusBadge、操作後保留搜尋與頁碼
 // ============================================================
 
 var _replyAll      = [];
+
 var _replyFiltered = [];
 var _replyPage     = 1;
 var _replyPageSize = 20;
 var _replyEditIndex = null;
+var _replySearchKeyword = '';  // 2026-11-22：操作後重新整理時保留搜尋字
 
-async function loadReply() {
-  setContent('<div class="loading">載入中...</div>');
+async function loadReply(preserveView) {
+  if (!preserveView) setContent('<div class="loading">載入中...</div>');
 
   var res = await apiCall({ action: 'getReplySettings' });
   if (!res.success) {
@@ -18,11 +21,18 @@ async function loadReply() {
     return;
   }
 
-  _replyAll      = res.data || [];
-  _replyFiltered = _replyAll.slice();
-  _replyPage     = 1;
+  _replyAll = res.data || [];
+  // 2026-11-22：只有切換到本頁才重置搜尋與頁碼，操作後的刷新保留（比照 tag.js 等頁）
+  if (!preserveView) {
+    _replySearchKeyword = '';
+    _replyPage = 1;
+  }
+  _applyReplyFilter();
 
   setContent(_buildReplyShell());
+  document.getElementById('replySearch').value = _replySearchKeyword;
+  var totalPages = Math.max(1, Math.ceil(_replyFiltered.length / _replyPageSize));
+  if (_replyPage > totalPages) _replyPage = totalPages;
   _renderReplyTable();
   _renderReplyPager();
 }
@@ -127,19 +137,6 @@ function toggleReplyAudField() {
   document.getElementById('replyAudField').style.display = checked ? 'block' : 'none';
 }
 
-function filterReply() {
-  var kw = (document.getElementById('replySearch').value || '').trim().toLowerCase();
-  _replyFiltered = kw
-    ? _replyAll.filter(function(r) {
-        return (r.keyword || '').toLowerCase().includes(kw) ||
-               (r.content || '').toLowerCase().includes(kw);
-      })
-    : _replyAll.slice();
-  _replyPage = 1;
-  _renderReplyTable();
-  _renderReplyPager();
-}
-
 function _renderReplyTable() {
   var wrap = document.getElementById('replyTableWrap');
   var hint = document.getElementById('replyTotalHint');
@@ -149,7 +146,7 @@ function _renderReplyTable() {
   if (hint) hint.textContent = '共 ' + total + ' 筆';
 
   if (total === 0) {
-    wrap.innerHTML = '<p class="empty">尚無自動回覆設定</p>';
+    wrap.innerHTML = '<p class="empty">' + (_replyAll.length === 0 ? '尚無自動回覆設定' : '沒有符合的回覆') + '</p>';
     return;
   }
 
@@ -157,17 +154,24 @@ function _renderReplyTable() {
   var page  = _replyFiltered.slice(start, Math.min(start + _replyPageSize, total));
 
   var rows = page.map(function(r) {
-    var statusColor = r.status === '啟用' ? '#06C755' : '#aaa';
+    var isActive  = r.status === '啟用';
+    // 決定 44：啟用／停用快速切換
+    var toggleBtn = isActive
+      ? '<button class="btn btn-disable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">停用</button>'
+      : '<button class="btn btn-enable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">啟用</button>';
     return '<tr>' +
       '<td>' + escHtml(r.keyword) + '</td>' +
       '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
         escHtml(r.content) + '</td>' +
       '<td>' + escHtml(r.start_time) + ' ~ ' + escHtml(r.end_time) + '</td>' +
       '<td>' + escHtml(r.week) + '</td>' +
-      '<td><span style="color:' + statusColor + ';font-weight:600;">' + escHtml(r.status) + '</span></td>' +
+      '<td>' + _statusBadge(isActive) + '</td>' +
       '<td style="white-space:nowrap;">' +
-        '<button class="btn btn-edit" onclick="editReply(' + r.index + ')">編輯</button> ' +
-        '<button class="btn btn-danger" onclick="deleteReply(' + r.index + ')">刪除</button>' +
+        '<span style="display:inline-flex;gap:8px;align-items:center;">' +
+          '<button class="btn btn-edit" onclick="editReply(' + r.index + ')">編輯</button>' +
+          toggleBtn +
+          '<button class="btn btn-danger" onclick="deleteReply(' + r.index + ')">刪除</button>' +
+        '</span>' +
       '</td>' +
     '</tr>';
   }).join('');
@@ -179,6 +183,76 @@ function _renderReplyTable() {
       '</tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
     '</table>';
+}
+
+// 決定 44：啟用／停用快速切換。後端以列號定位並比對關鍵字，資料有變動時會擋下並請使用者重新整理
+async function doToggleReplyStatus(index, keyword) {
+  var res = await apiCall({ action: 'toggleReplyStatus', index: index, keyword: keyword });
+  if (res.success) {
+    showToast((res.data && res.data.message) || '狀態已更新', 'success');
+    loadReply(true);
+  } else {
+    showToast(res.message || '操作失敗', 'error');
+  }
+}
+
+function _renderReplyTable() {
+  var wrap = document.getElementById('replyTableWrap');
+  var hint = document.getElementById('replyTotalHint');
+  if (!wrap) return;
+
+  var total = _replyFiltered.length;
+  if (hint) hint.textContent = '共 ' + total + ' 筆';
+
+  if (total === 0) {
+    wrap.innerHTML = '<p class="empty">' + (_replyAll.length === 0 ? '尚無自動回覆設定' : '沒有符合的回覆') + '</p>';
+    return;
+  }
+
+  var start = (_replyPage - 1) * _replyPageSize;
+  var page  = _replyFiltered.slice(start, Math.min(start + _replyPageSize, total));
+
+  var rows = page.map(function(r) {
+    var isActive  = r.status === '啟用';
+    // 決定 44：啟用／停用快速切換
+    var toggleBtn = isActive
+      ? '<button class="btn btn-disable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">停用</button>'
+      : '<button class="btn btn-enable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">啟用</button>';
+    return '<tr>' +
+      '<td>' + escHtml(r.keyword) + '</td>' +
+      '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+        escHtml(r.content) + '</td>' +
+      '<td>' + escHtml(r.start_time) + ' ~ ' + escHtml(r.end_time) + '</td>' +
+      '<td>' + escHtml(r.week) + '</td>' +
+      '<td>' + _statusBadge(isActive) + '</td>' +
+      '<td style="white-space:nowrap;">' +
+        '<span style="display:inline-flex;gap:8px;align-items:center;">' +
+          '<button class="btn btn-edit" onclick="editReply(' + r.index + ')">編輯</button>' +
+          toggleBtn +
+          '<button class="btn btn-danger" onclick="deleteReply(' + r.index + ')">刪除</button>' +
+        '</span>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+
+  wrap.innerHTML =
+    '<table>' +
+      '<thead><tr>' +
+        '<th>關鍵字</th><th>回覆內容</th><th>時段</th><th>星期</th><th>狀態</th><th>操作</th>' +
+      '</tr></thead>' +
+      '<tbody>' + rows + '</tbody>' +
+    '</table>';
+}
+
+// 決定 44：啟用／停用快速切換。後端以列號定位並比對關鍵字，資料有變動時會擋下並請使用者重新整理
+async function doToggleReplyStatus(index, keyword) {
+  var res = await apiCall({ action: 'toggleReplyStatus', index: index, keyword: keyword });
+  if (res.success) {
+    showToast((res.data && res.data.message) || '狀態已更新', 'success');
+    loadReply(true);
+  } else {
+    showToast(res.message || '操作失敗', 'error');
+  }
 }
 
 function _renderReplyPager() {
