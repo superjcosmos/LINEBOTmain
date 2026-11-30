@@ -4,6 +4,8 @@
 // ⚠️ 2026-10-11 健檢：新增 escJsStr（onclick 內 JS 字串參數專用，見函式註解）
 // ⚠️ 2026-11-14 第 4d 批：新增 passwordLengthError／updatePasswordLengthHint（新密碼長度共用）
 // ⚠️ 2026-11-14 第 4e 批 F69：新增 buildTagSelectOptions（貼標下拉保留已停用的既有設定）
+// ⚠️ 2026-11-22 第 5g-2 批 F71：新增 _statusBadge（自 lottery.js、coupon.js 搬入）
+// ⚠️ 2026-11-30 第 5g-5a 批：新增 buildPageHeader／togglePageInfo（各頁標題列與 ⓘ 說明共用）
 
 function setContent(idOrHtml, html) {
   // 支援雙參數 setContent('elementId', html)
@@ -125,10 +127,39 @@ function buildTagSelectOptions(allTags, selectedId) {
 }
 
 
-
 // ── 啟用／停用狀態徽章（2026-11-22 第 5g-2 批 F71：原本 lottery.js、coupon.js 各一份，搬到這裡共用）──
 function _statusBadge(isActive) {
   return isActive
     ? '<span style="background:#e6f9f0;color:#1D9E75;border-radius:20px;padding:2px 10px;font-size:12px">啟用中</span>'
     : '<span style="background:#f5f5f5;color:#aaa;border-radius:20px;padding:2px 10px;font-size:12px">已停用</span>';
+}
+
+
+// ── 頁面標題列（2026-11-30 第 5g-5a 批）──
+// 標題文字與圖示一律讀 router/pages.js 的 PAGES，與側邊欄同一來源（改名或換圖示只改 PAGES）
+// pageKey：PAGES 的 key（例 'tag'）
+// infoHtml：ⓘ 說明內容（HTML 字串，由呼叫端撰寫；含使用者資料時呼叫端須自行 escHtml）；不帶則不顯示 ⓘ
+// 樣式見 css/layout.css（.page-title-bar／.page-info-btn／.page-info）
+function buildPageHeader(pageKey, infoHtml) {
+  var p     = (typeof PAGES !== 'undefined' && PAGES[pageKey]) ? PAGES[pageKey] : null;
+  var label = p ? p.label : pageKey;
+  var icon  = p ? p.icon  : '';
+  var html  = '<div class="page-title-bar">' +
+    '<h2 class="page-title">' + icon + escHtml(label) + '</h2>';
+  if (infoHtml) {
+    html += '<button type="button" class="page-info-btn" title="使用說明" onclick="togglePageInfo()">' +
+      '<i class="ti ti-info-circle"></i></button>';
+  }
+  html += '</div>';
+  if (infoHtml) {
+    html += '<div class="page-info" id="pageInfo">' + infoHtml + '</div>';
+  }
+  return html;
+}
+
+// ⓘ 說明展開／收合（預設收合；同一時間只有一個頁面在 mainContent，所以用固定 id）
+function togglePageInfo() {
+  var el = document.getElementById('pageInfo');
+  if (!el) return;
+  el.style.display = (el.style.display === 'block') ? 'none' : 'block';
 }
