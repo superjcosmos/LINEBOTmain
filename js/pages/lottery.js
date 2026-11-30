@@ -384,7 +384,7 @@ function openLotteryEditModal(rowIndex) {
         '</div>' +
         '<div class="form-group">' +
           '<label>每人可參加次數（留空 = 限1次，0 = 不限）</label>' +
-          '<input id="l-max-per-user" type="number" value="' + escHtml(activity.max_per_user || '') + '" placeholder="留空 = 限1次" min="0">' +
+          '<input id="l-max-per-user" type="number" value="' + escHtml(activity.max_per_user == null ? '' : activity.max_per_user) + '" placeholder="留空 = 限1次" min="0">' +
         '</div>' +
         '<div class="form-group">' +
           '<label>連結受眾（選填，供「前往推播」使用）</label>' +
