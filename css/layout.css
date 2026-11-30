@@ -25,3 +25,74 @@
   color: #aaa;
   padding: 40px;
 }
+
+/* ===== 頁面標題列（2026-11-30 第 5g-5a 批，由 dom.js buildPageHeader 產生）=====
+   原本的 .page-title 不動，尚未改用 buildPageHeader 的頁面外觀不受影響 */
+.page-title-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.page-title-bar .page-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+/* 標題圖示：與側邊欄選中時的圖示同色 */
+.page-title-bar .page-title i {
+  color: #2a6bcc;
+  font-size: 24px;
+}
+
+.page-info-btn {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #94a3b8;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.page-info-btn:hover { color: #2a6bcc; }
+
+/* ⓘ 說明區：預設收合，togglePageInfo 切換 */
+.page-info {
+  display: none;
+  margin: -12px 0 20px;
+  padding: 12px 16px;
+  background: white;
+  border-left: 3px solid #2a6bcc;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.8;
+}
+
+/* ===== 卡片、標示（2026-11-30 第 5g-5a 批：自未載入的 components.css 搬來）=====
+   .card：dashboard、myaccount、export 使用；.tag／.tag-active：richmenu「預設」標示使用
+   （.tag-inactive 經搜尋無人使用，未搬） */
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  margin-bottom: 20px;
+}
+
+.tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tag-active { background: #e6faf0; color: #06C755; }
