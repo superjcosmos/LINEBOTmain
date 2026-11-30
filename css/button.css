@@ -9,6 +9,7 @@
   font-size: 13px;
   font-weight: 500;
   transition: all 0.2s;
+  white-space: nowrap; /* 2026-11-30 5g-5a：按鈕文字不折行（如「設為預設」） */
 }
 
 .btn-primary       { background: #06C755; color: white; }
