@@ -4,6 +4,14 @@
 // ⚠️ 2026-07-31 新增：供小遊戲頁面「前往推播」捷徑使用。
 // 小遊戲頁面點擊捷徑時，會設定 window._pendingBroadcastAudienceId 再呼叫 loadBroadcast()，
 // 這裡進頁面時檢查一次、若有值就自動預選，選完立刻清空避免下次進入此頁被誤觸發。
+// ⚠️ 2026-12-01 第 5g-5b 批：
+//   ① 標題改用 buildPageHeader＋ⓘ 說明（原 page-header／page-desc 無 CSS 定義）
+//   ② 內嵌 <style> 搬到 css/pages.css，通用名稱改加 bc- 前綴；
+//      其餘改用共用樣式：搜尋框 .toolbar-search、載入中 .loading、空狀態 .empty、ID .uid-cell、
+//      「新增訊息」btn-sync（原 btn-secondary 無定義）、推播紀錄改用一般 table
+//   ③ FE-C：推播紀錄讀取失敗時顯示錯誤（原本當成「尚無推播紀錄」）；受眾讀取失敗附原因
+//   ④ 受眾清單排除 deleted（原本只排除 disabled，受眾狀態值為 active／deleted；getAudienceList 本來就不回傳 deleted，此為保險）
+//   ⑤ 推播紀錄時間改用 formatDateTimeText
 
 var _broadcastAudienceData = [];
 var _selectedAudience = null;
@@ -86,28 +94,25 @@ var FLEX_TEMPLATES = [
 
 async function loadBroadcast() {
   setContent('mainContent', '' +
-    '<div class="page-header">' +
-      '<h2>📢 推播管理</h2>' +
-      '<p class="page-desc">選擇受眾，編輯訊息，批次推播給所有用戶</p>' +
-    '</div>' +
+    buildPageHeader('broadcast',
+      '① 左側選擇要推播的受眾；② 右側編輯訊息，可用文字、圖片或 Flex，一次最多 5 則；③ 按「確認推播」。<br>' +
+      '已封鎖本帳號或在黑名單中的用戶會自動略過。推播結果記錄在下方「推播紀錄」。') +
 
     '<div class="broadcast-layout">' +
       '<div class="card" id="audience-select-card">' +
         '<h3>① 選擇受眾</h3>' +
-        '<div class="search-bar">' +
-          '<input type="text" id="bc-search" placeholder="搜尋關鍵字或受眾ID…" oninput="filterBcAudience()">' +
-        '</div>' +
+        '<input type="text" id="bc-search" class="toolbar-search" placeholder="搜尋受眾名稱、關鍵字或 ID..." oninput="filterBcAudience()">' +
         '<div id="bc-audience-list" class="bc-audience-list">' +
-          '<div class="loading-placeholder">載入中…</div>' +
+          '<div class="loading">載入中...</div>' +
         '</div>' +
       '</div>' +
 
       '<div class="card" id="message-compose-card">' +
         '<h3>② 編輯訊息</h3>' +
 
-        '<div id="bc-messages-container"></div>' +
+        '<div id="bc-messages-container" style="margin-top:12px"></div>' +
 
-        '<button class="btn btn-secondary btn-sm" onclick="addBcMessage()" id="add-msg-btn" style="margin-top:8px">' +
+        '<button class="btn btn-sync btn-sm" onclick="addBcMessage()" id="add-msg-btn" style="margin-top:8px">' +
           '＋ 新增訊息（最多 5 則）' +
         '</button>' +
 
@@ -121,12 +126,12 @@ async function loadBroadcast() {
       '</div>' +
     '</div>' +
 
-    '<div class="card" style="margin-top:20px">' +
-      '<div class="card-header-row">' +
+    '<div class="card">' +
+      '<div class="toolbar-row bc-log-header">' +
         '<h3>📋 推播紀錄</h3>' +
         '<button class="btn btn-sync btn-sm" onclick="loadBroadcastLog()">重新整理</button>' +
       '</div>' +
-      '<div id="bc-log-table">載入中…</div>' +
+      '<div id="bc-log-table"><div class="loading">載入中...</div></div>' +
     '</div>' +
 
     '<div class="modal-overlay" id="flexTemplateModal">' +
@@ -152,46 +157,7 @@ async function loadBroadcast() {
           '<button class="btn-cancel" onclick="closeModal(\'flexTemplateModal\')">關閉</button>' +
         '</div>' +
       '</div>' +
-    '</div>' +
-
-    '<style>' +
-      '.bc-audience-list { margin-top:10px; max-height:400px; overflow-y:auto; }' +
-      '.bc-audience-item { padding:12px 14px; border-radius:8px; cursor:pointer; transition:background .15s; margin-bottom:4px; border:1px solid transparent; }' +
-      '.bc-audience-item:hover { background:#f5f5f5; }' +
-      '.bc-audience-item.selected { background:#f0fff4; border-color:#06c755; }' +
-      '.bc-aud-name { font-size:15px; font-weight:600; color:#222; margin-bottom:4px; }' +
-      '.bc-aud-meta { display:flex; align-items:center; gap:8px; font-size:12px; color:#888; }' +
-      '.bc-msg-block { border:1px solid #e5e5e5; border-radius:10px; margin-bottom:12px; overflow:hidden; }' +
-      '.bc-msg-header { display:flex; align-items:center; padding:8px 12px; background:#fafafa; border-bottom:1px solid #ebebeb; gap:8px; }' +
-      '.bc-msg-index { font-size:13px; font-weight:600; color:#444; flex:1; }' +
-      '.bc-msg-type-tabs { display:flex; gap:4px; }' +
-      '.type-tab { font-size:12px; padding:3px 10px; border-radius:20px; border:1px solid #ddd; background:#fff; color:#666; cursor:pointer; transition:all .15s; }' +
-      '.type-tab:hover { background:#f0f0f0; }' +
-      '.type-tab.active { background:#06c755; color:#fff; border-color:#06c755; }' +
-      '.bc-msg-remove { background:none; border:none; color:#bbb; font-size:16px; cursor:pointer; padding:0 2px; line-height:1; transition:color .15s; }' +
-      '.bc-msg-remove:hover { color:#e53e3e; }' +
-      '.bc-msg-body { padding:12px; }' +
-      '.bc-textarea { width:100%; border:1px solid #ddd; border-radius:8px; padding:10px; font-size:14px; resize:vertical; box-sizing:border-box; font-family:inherit; transition:border-color .15s; line-height:1.6; }' +
-      '.bc-textarea:focus { outline:none; border-color:#06c755; }' +
-      '.bc-textarea-mono { font-family:\'Courier New\',monospace; font-size:12px; }' +
-      '.bc-input-group { margin-bottom:10px; }' +
-      '.bc-input-group label { font-size:12px; color:#666; display:block; margin-bottom:4px; }' +
-      '.bc-input { width:100%; border:1px solid #ddd; border-radius:8px; padding:8px 10px; font-size:14px; box-sizing:border-box; }' +
-      '.bc-input:focus { outline:none; border-color:#06c755; }' +
-      '.flex-toolbar { display:flex; gap:8px; margin-bottom:8px; }' +
-      '.flex-toolbar a, .flex-toolbar button { font-size:12px; padding:4px 12px; border-radius:20px; border:1px solid #06c755; color:#06c755; background:#fff; cursor:pointer; text-decoration:none; transition:all .15s; }' +
-      '.flex-toolbar a:hover, .flex-toolbar button:hover { background:#06c755; color:#fff; }' +
-      '.flex-hint { font-size:11px; color:#aaa; margin-top:4px; }' +
-      '.bc-target-info { margin:14px 0 10px; padding:10px 14px; border-radius:8px; background:#f5f5f5; font-size:13px; color:#888; }' +
-      '.bc-target-info.selected { background:#f0fff4; color:#333; border:1px solid #c3f0d0; }' +
-      '.target-label { color:#888; margin-right:4px; }' +
-      '.target-count { margin-left:6px; color:#555; }' +
-      '.bc-tpl-item { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-radius:8px; border:1px solid #eee; margin-bottom:8px; cursor:pointer; transition:all .15s; font-size:14px; font-weight:500; }' +
-      '.bc-tpl-item:hover { border-color:#06c755; background:#f0fff4; }' +
-      '.bc-tpl-arrow { font-size:12px; color:#06c755; }' +
-      '.broadcast-layout { display:grid; grid-template-columns:300px 1fr; gap:16px; align-items:start; }' +
-      '@media (max-width:768px) { .broadcast-layout { grid-template-columns:1fr; } }' +
-    '</style>'
+    '</div>'
   );
 
   _selectedAudience = null;
@@ -200,8 +166,9 @@ async function loadBroadcast() {
 
   var res = await apiCall({ action: 'getAudienceList' });
   if (res.success) {
-    var raw = Array.isArray(res.data) ? res.data : (res.data.list || []);
-    _broadcastAudienceData = raw.filter(function(a) { return a.status !== 'disabled'; });
+    var raw = Array.isArray(res.data) ? res.data : ((res.data && res.data.list) || []);
+    // 受眾狀態值為 active／deleted（disabled 一併排除以防萬一）
+    _broadcastAudienceData = raw.filter(function(a) { return a.status !== 'deleted' && a.status !== 'disabled'; });
     renderBcAudienceList(_broadcastAudienceData);
 
     // ⚠️ 新增：檢查是否有待預選的受眾（來自小遊戲頁面的捷徑）
@@ -211,7 +178,7 @@ async function loadBroadcast() {
       selectBcAudience(pendingId);
     }
   } else {
-    document.getElementById('bc-audience-list').innerHTML = '<p class="empty-tip">載入受眾失敗</p>';
+    setContent('bc-audience-list', '<div class="empty">載入受眾失敗：' + escHtml(res.message || '') + '</div>');
   }
 
   loadBroadcastLog();
@@ -221,7 +188,7 @@ function renderBcAudienceList(list) {
   var el = document.getElementById('bc-audience-list');
   if (!el) return;
   if (!list || !list.length) {
-    el.innerHTML = '<p class="empty-tip">沒有受眾資料</p>';
+    el.innerHTML = '<div class="empty">' + (_broadcastAudienceData.length ? '沒有符合的受眾' : '尚無受眾') + '</div>';
     return;
   }
   el.innerHTML = list.map(function(a) {
@@ -231,8 +198,8 @@ function renderBcAudienceList(list) {
         ' onclick="selectBcAudience(\'' + escHtml(a.audience_id) + '\')">' +
       '<div class="bc-aud-name">' + escHtml(a.name || a.keyword || '（無名稱）') + '</div>' +
       '<div class="bc-aud-meta">' +
-        '<span class="badge">' + escHtml(a.audience_id) + '</span>' +
-        '<span class="bc-aud-count">👥 ' + (a.count || 0) + ' 人</span>' +
+        '<span class="uid-cell">' + escHtml(a.audience_id) + '</span>' +
+        '<span>👥 ' + (a.count || 0) + ' 人</span>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -243,7 +210,7 @@ function filterBcAudience() {
   var filtered = _broadcastAudienceData.filter(function(a) {
     return (a.name || '').toLowerCase().includes(q) ||
            (a.keyword || '').toLowerCase().includes(q) ||
-           String(a.audience_id || '').includes(q)
+           String(a.audience_id || '').includes(q);
   });
   renderBcAudienceList(filtered);
 }
@@ -260,9 +227,9 @@ function selectBcAudience(audienceId) {
   if (info) {
     var name = _selectedAudience.name || _selectedAudience.keyword || audienceId;
     info.innerHTML =
-      '<span class="target-label">目標受眾：</span>' +
+      '<span class="bc-target-label">目標受眾：</span>' +
       '<strong>' + escHtml(name) + '</strong>' +
-      '<span class="target-count">（預計推播 <strong>' + (_selectedAudience.count || 0) + '</strong> 人）</span>';
+      '<span class="bc-target-count">（預計推播 <strong>' + (_selectedAudience.count || 0) + '</strong> 人）</span>';
     info.className = 'bc-target-info selected';
   }
 
@@ -298,8 +265,8 @@ function renderBcMessages() {
       '<div class="bc-msg-header">' +
         '<span class="bc-msg-index">訊息 ' + (idx + 1) + '</span>' +
         '<div class="bc-msg-type-tabs">' +
-          '<button class="type-tab' + (m.type === 'image' ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'image\')">圖片</button>' +
-          '<button class="type-tab' + (m.type === 'flex'  ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'flex\')">Flex</button>' +
+          '<button class="bc-type-tab' + (m.type === 'image' ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'image\')">圖片</button>' +
+          '<button class="bc-type-tab' + (m.type === 'flex'  ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'flex\')">Flex</button>' +
         '</div>' +
         '<button class="bc-msg-remove" onclick="removeBcMessage(' + m.id + ')" title="移除此訊息">✕</button>' +
       '</div>' +
@@ -331,14 +298,14 @@ function renderMsgInput(m) {
   }
   if (m.type === 'flex') {
     return '' +
-      '<div class="flex-toolbar">' +
+      '<div class="bc-flex-toolbar">' +
         '<a href="' + FLEX_SIMULATOR_URL + '" target="_blank">🔗 LINE Flex Simulator</a>' +
         '<button onclick="openFlexTemplateModal(' + m.id + ')">📋 套用範本</button>' +
       '</div>' +
       '<textarea class="bc-textarea bc-textarea-mono" rows="10" id="flex-textarea-' + m.id + '" ' +
         'placeholder=\'{"type":"bubble","body":{…}}\' ' +
         'oninput="saveBcMsgValue(' + m.id + ',\'flexJson\',this.value)">' + escHtml(m.flexJson || '') + '</textarea>' +
-      '<div class="flex-hint">貼上 Flex Message Simulator 產生的 JSON，或套用上方範本後修改</div>';
+      '<div class="bc-flex-hint">貼上 Flex Message Simulator 產生的 JSON，或套用上方範本後修改</div>';
   }
   return '';
 }
@@ -361,6 +328,7 @@ function openFlexTemplateModal(msgId) {
   _flexTemplateTargetId = msgId;
   openModal('flexTemplateModal');
 }
+
 function applyFlexTemplate(templateIdx) {
   var tpl = FLEX_TEMPLATES[templateIdx];
   if (!tpl || _flexTemplateTargetId === null) return;
@@ -432,16 +400,22 @@ async function submitBroadcast() {
 async function loadBroadcastLog() {
   var el = document.getElementById('bc-log-table');
   if (!el) return;
-  el.innerHTML = '載入中…';
+  el.innerHTML = '<div class="loading">載入中...</div>';
 
   var res = await apiCall({ action: 'getBroadcastLog' });
-  if (!res.success || !res.data.list || !res.data.list.length) {
-    el.innerHTML = '<p class="empty-tip">尚無推播紀錄</p>';
+  if (!res.success) {
+    // 5g-5b FE-C：原本讀取失敗也顯示「尚無推播紀錄」
+    el.innerHTML = '<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>';
+    return;
+  }
+  var list = (res.data && res.data.list) || [];
+  if (!list.length) {
+    el.innerHTML = '<div class="empty">尚無推播紀錄</div>';
     return;
   }
 
   el.innerHTML =
-    '<table class="data-table">' +
+    '<table>' +
       '<thead>' +
         '<tr>' +
           '<th>時間</th><th>受眾ID</th><th>訊息摘要</th>' +
@@ -449,14 +423,14 @@ async function loadBroadcastLog() {
         '</tr>' +
       '</thead>' +
       '<tbody>' +
-        res.data.list.map(function(r) {
+        list.map(function(r) {
           return '<tr>' +
-            '<td>' + escHtml(r.time) + '</td>' +
-            '<td><span class="badge">' + escHtml(r.audience_id) + '</span></td>' +
+            '<td style="white-space:nowrap;">' + escHtml(formatDateTimeText(r.time)) + '</td>' +
+            '<td class="uid-cell">' + escHtml(r.audience_id) + '</td>' +
             '<td>' + escHtml(r.msg_summary) + '</td>' +
             '<td>' + (r.total || 0) + '</td>' +
-            '<td class="text-success">' + (r.success || 0) + '</td>' +
-            '<td class="' + (r.fail > 0 ? 'text-danger' : '') + '">' + (r.fail || 0) + '</td>' +
+            '<td class="bc-num-success">' + (r.success || 0) + '</td>' +
+            '<td class="' + (r.fail > 0 ? 'bc-num-fail' : '') + '">' + (r.fail || 0) + '</td>' +
           '</tr>';
         }).join('') +
       '</tbody>' +
