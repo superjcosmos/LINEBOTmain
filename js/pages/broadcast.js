@@ -12,6 +12,7 @@
 //   ③ FE-C：推播紀錄讀取失敗時顯示錯誤（原本當成「尚無推播紀錄」）；受眾讀取失敗附原因
 //   ④ 受眾清單排除 deleted（原本只排除 disabled，受眾狀態值為 active／deleted；getAudienceList 本來就不回傳 deleted，此為保險）
 //   ⑤ 推播紀錄時間改用 formatDateTimeText
+//   ⑥ 訊息類型加「文字」按鈕，三個按鈕點哪個切到哪個（原本要再點一次目前類型才切回文字）
 
 var _broadcastAudienceData = [];
 var _selectedAudience = null;
@@ -265,6 +266,7 @@ function renderBcMessages() {
       '<div class="bc-msg-header">' +
         '<span class="bc-msg-index">訊息 ' + (idx + 1) + '</span>' +
         '<div class="bc-msg-type-tabs">' +
+          '<button class="bc-type-tab' + (m.type === 'text'  ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'text\')">文字</button>' +
           '<button class="bc-type-tab' + (m.type === 'image' ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'image\')">圖片</button>' +
           '<button class="bc-type-tab' + (m.type === 'flex'  ? ' active' : '') + '" onclick="setBcMsgType(' + m.id + ',\'flex\')">Flex</button>' +
         '</div>' +
@@ -310,10 +312,12 @@ function renderMsgInput(m) {
   return '';
 }
 
+// 5g-5b：三個類型按鈕（文字／圖片／Flex）點哪個切到哪個；
+// 原本是「再點一次目前類型才切回文字」，畫面上沒有文字按鈕，使用者看不出來
 function setBcMsgType(id, type) {
   var m = _bcMessages.find(function(m) { return m.id === id; });
-  if (!m) return;
-  m.type = (m.type === type) ? 'text' : type;
+  if (!m || m.type === type) return;
+  m.type = type;
   renderBcMessages();
 }
 
