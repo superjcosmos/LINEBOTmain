@@ -1,3 +1,34 @@
+/* ===== 工具列共用（2026-12-01 第 5g-5b 批）=====
+   .toolbar-row：工具列橫排（取代各頁 inline style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;"）
+   .toolbar-search：工具列搜尋框（取代各頁 inline 樣式）；.toolbar-count：「共 N 筆」
+   原本的 .toolbar 不動，尚未改用的頁面不受影響 */
+.toolbar-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.toolbar-search {
+  flex: 1;
+  min-width: 180px;
+  max-width: 320px;
+  padding: 8px 12px;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.toolbar-search:focus { border-color: #06C755; }
+
+.toolbar-count {
+  font-size: 13px;
+  color: #888;
+}
+
 /* ── layout.css ── */
 .main-content {
   margin-left: 240px;
