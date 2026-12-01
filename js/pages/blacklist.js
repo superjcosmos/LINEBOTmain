@@ -1,16 +1,32 @@
 // js/pages/blacklist.js
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml / confirmAndRun / openModal/closeModal
 // ⚠️ 修正：原版 submitEditNote 重複定義兩次，已清除；Modal 改為骨架預建，不再動態插入DOM
+// ⚠️ 2026-11-29 第 5g-4 批 FE-C：fetchBlacklist 讀取失敗時清單區塊顯示錯誤（原本停在「載入中...」）
+// ⚠️ 2026-12-01 第 5g-5b 批：
+//   ① 標題改用 buildPageHeader（與側邊欄同名同圖示）＋ⓘ 說明
+//   ② 清單包進卡片、加工具列；新增搜尋（User ID、顯示名稱、備註；決定 58）。
+//      搜尋只影響顯示，編輯／移除仍用各列 row_index
+//   ③ 改用共用樣式：Modal 改 .modal（原 modal-box 無定義）、按鈕改 btn-edit／btn-cancel（原 btn-secondary 無定義）、
+//      「加入黑名單」改 btn-primary（與其他頁「新增」一致）；輸入框移除無定義的 form-control
 
 var _blacklistData = [];
+var _blacklistSearchKeyword = '';
 
 function loadBlacklist() {
+  _blacklistSearchKeyword = '';
   setContent('' +
-    '<div class="page-header">' +
-      '<h2>黑名單管理</h2>' +
-      '<button class="btn btn-danger" onclick="openAddBlacklistModal()">+ 加入黑名單</button>' +
+    buildPageHeader('blacklist',
+      '加入黑名單的 LINE 好友傳訊息時，系統不會回應也不會記錄（自動回覆、小遊戲、優惠券等功能都不處理）；' +
+      '推播與發券也會自動略過黑名單用戶。<br>' +
+      'User ID 是 U 開頭的 33 碼，可在「用戶總覽」查到。') +
+    '<div class="card">' +
+      '<div class="toolbar toolbar-row">' +
+        '<button class="btn btn-primary" onclick="openAddBlacklistModal()">＋ 加入黑名單</button>' +
+        '<input type="text" id="blacklistSearch" class="toolbar-search" placeholder="搜尋 User ID、顯示名稱或備註..." oninput="filterBlacklist()">' +
+        '<span class="toolbar-count" id="blacklistCount"></span>' +
+      '</div>' +
+      '<div id="blacklist-content"><div class="loading">載入中...</div></div>' +
     '</div>' +
-    '<div id="blacklist-content">載入中...</div>' +
     _buildBlacklistModals()
   );
   fetchBlacklist();
@@ -21,29 +37,52 @@ async function fetchBlacklist() {
   if (!res.success) {
     // 5g-4 FE-C：原本只跳提示，畫面停在「載入中...」
     setContent('blacklist-content', '<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
+    var countEl = document.getElementById('blacklistCount');
+    if (countEl) countEl.textContent = '';
     return;
   }
   _blacklistData = (res.data && res.data.list) || [];
   renderBlacklist();
 }
 
+function filterBlacklist() {
+  var el = document.getElementById('blacklistSearch');
+  _blacklistSearchKeyword = el ? (el.value || '') : '';
+  renderBlacklist();
+}
+
 function renderBlacklist() {
+  var keyword = _blacklistSearchKeyword.trim().toLowerCase();
+  var list = !keyword ? _blacklistData : _blacklistData.filter(function(item) {
+    var text = [item.user_id, item.display_name, item.note].join(' ').toLowerCase();
+    return text.indexOf(keyword) !== -1;
+  });
+
+  var countEl = document.getElementById('blacklistCount');
+  if (countEl) {
+    countEl.textContent = '共 ' + _blacklistData.length + ' 筆' + (keyword ? '，符合 ' + list.length + ' 筆' : '');
+  }
+
   if (_blacklistData.length === 0) {
-    setContent('blacklist-content', '<p style="color:#999;padding:20px;">黑名單目前為空</p>');
+    setContent('blacklist-content', '<div class="empty">黑名單目前為空</div>');
+    return;
+  }
+  if (list.length === 0) {
+    setContent('blacklist-content', '<div class="empty">沒有符合的資料</div>');
     return;
   }
 
-  var rows = _blacklistData.map(function(item) {
+  var rows = list.map(function(item) {
     return '<tr>' +
-      '<td><code>' + escHtml(item.user_id) + '</code></td>' +
+      '<td class="uid-cell">' + escHtml(item.user_id) + '</td>' +
       '<td>' + escHtml(item.display_name || '—') + '</td>' +
       '<td>' + escHtml(item.note || '—') + '</td>' +
-      '<td>' +
-        '<button class="btn btn-sm btn-secondary" ' +
+      '<td style="white-space:nowrap;">' +
+        '<button class="btn btn-edit" ' +
           'onclick="openEditNoteModal(' + Number(item.row_index) + ',\'' + escJsStr(encodeURIComponent(item.note || '')) + '\')">' +
           '編輯備註' +
         '</button> ' +
-        '<button class="btn btn-sm btn-danger" ' +
+        '<button class="btn btn-danger" ' +
           'onclick="confirmDeleteBlacklist(' + Number(item.row_index) + ',\'' + escJsStr(encodeURIComponent(item.display_name || item.user_id)) + '\')">' +
           '移除' +
         '</button>' +
@@ -52,7 +91,7 @@ function renderBlacklist() {
   }).join('');
 
   setContent('blacklist-content', '' +
-    '<table class="table">' +
+    '<table>' +
       '<thead>' +
         '<tr>' +
           '<th>User ID</th>' +
@@ -70,37 +109,37 @@ function renderBlacklist() {
 function _buildBlacklistModals() {
   return '' +
     '<div class="modal-overlay" id="blacklistAddModal">' +
-      '<div class="modal-box">' +
+      '<div class="modal">' +
         '<h3>加入黑名單</h3>' +
         '<div class="form-group">' +
           '<label>User ID <span style="color:red">*</span></label>' +
-          '<input type="text" id="bl-uid" class="form-control" placeholder="Uxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">' +
+          '<input type="text" id="bl-uid" placeholder="Uxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">' +
         '</div>' +
         '<div class="form-group">' +
           '<label>顯示名稱（選填）</label>' +
-          '<input type="text" id="bl-name" class="form-control">' +
+          '<input type="text" id="bl-name">' +
         '</div>' +
         '<div class="form-group">' +
           '<label>備註（選填）</label>' +
-          '<input type="text" id="bl-note" class="form-control" placeholder="例：騷擾用戶">' +
+          '<input type="text" id="bl-note" placeholder="例：騷擾用戶">' +
         '</div>' +
         '<div class="modal-footer">' +
-          '<button class="btn btn-secondary" onclick="closeModal(\'blacklistAddModal\')">取消</button>' +
-          '<button class="btn btn-danger" onclick="submitAddBlacklist()">確認加入</button>' +
+          '<button class="btn-cancel" onclick="closeModal(\'blacklistAddModal\')">取消</button>' +
+          '<button class="btn btn-primary" onclick="submitAddBlacklist()">確認加入</button>' +
         '</div>' +
       '</div>' +
     '</div>' +
 
     '<div class="modal-overlay" id="blacklistEditModal">' +
-      '<div class="modal-box">' +
+      '<div class="modal">' +
         '<h3>編輯備註</h3>' +
         '<input type="hidden" id="bl-edit-row-index">' +
         '<div class="form-group">' +
           '<label>備註</label>' +
-          '<input type="text" id="bl-edit-note" class="form-control">' +
+          '<input type="text" id="bl-edit-note">' +
         '</div>' +
         '<div class="modal-footer">' +
-          '<button class="btn btn-secondary" onclick="closeModal(\'blacklistEditModal\')">取消</button>' +
+          '<button class="btn-cancel" onclick="closeModal(\'blacklistEditModal\')">取消</button>' +
           '<button class="btn btn-primary" onclick="submitEditNote()">儲存</button>' +
         '</div>' +
       '</div>' +
