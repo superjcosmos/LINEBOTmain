@@ -32,3 +32,55 @@
   font-weight: 700;
   color: #1a1a2e;
 }
+
+/* ===== 推播管理（broadcast.js）=====
+   2026-12-01 第 5g-5b 批：自 broadcast.js 內嵌 <style> 搬來；
+   通用名稱改加 bc- 前綴（type-tab、flex-toolbar、flex-hint、target-label、target-count），避免全站載入後誤套到其他頁 */
+.broadcast-layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 768px) { .broadcast-layout { grid-template-columns: 1fr; } }
+
+#audience-select-card .toolbar-search { width: 100%; max-width: none; margin-top: 12px; }
+
+.bc-audience-list { margin-top: 10px; max-height: 400px; overflow-y: auto; }
+.bc-audience-item { padding: 12px 14px; border-radius: 8px; cursor: pointer; transition: background .15s; margin-bottom: 4px; border: 1px solid transparent; }
+.bc-audience-item:hover { background: #f5f5f5; }
+.bc-audience-item.selected { background: #f0fff4; border-color: #06c755; }
+.bc-aud-name { font-size: 15px; font-weight: 600; color: #222; margin-bottom: 4px; }
+.bc-aud-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #888; }
+
+.bc-msg-block { border: 1px solid #e5e5e5; border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+.bc-msg-header { display: flex; align-items: center; padding: 8px 12px; background: #fafafa; border-bottom: 1px solid #ebebeb; gap: 8px; }
+.bc-msg-index { font-size: 13px; font-weight: 600; color: #444; flex: 1; }
+.bc-msg-type-tabs { display: flex; gap: 4px; }
+.bc-type-tab { font-size: 12px; padding: 3px 10px; border-radius: 20px; border: 1px solid #ddd; background: #fff; color: #666; cursor: pointer; transition: all .15s; }
+.bc-type-tab:hover { background: #f0f0f0; }
+.bc-type-tab.active { background: #06c755; color: #fff; border-color: #06c755; }
+.bc-msg-remove { background: none; border: none; color: #bbb; font-size: 16px; cursor: pointer; padding: 0 2px; line-height: 1; transition: color .15s; }
+.bc-msg-remove:hover { color: #e53e3e; }
+.bc-msg-body { padding: 12px; }
+
+.bc-textarea { width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 10px; font-size: 14px; resize: vertical; box-sizing: border-box; font-family: inherit; transition: border-color .15s; line-height: 1.6; }
+.bc-textarea:focus { outline: none; border-color: #06c755; }
+.bc-textarea-mono { font-family: 'Courier New', monospace; font-size: 12px; }
+.bc-input-group { margin-bottom: 10px; }
+.bc-input-group label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; }
+.bc-input { width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; font-size: 14px; box-sizing: border-box; }
+.bc-input:focus { outline: none; border-color: #06c755; }
+
+.bc-flex-toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+.bc-flex-toolbar a, .bc-flex-toolbar button { font-size: 12px; padding: 4px 12px; border-radius: 20px; border: 1px solid #06c755; color: #06c755; background: #fff; cursor: pointer; text-decoration: none; transition: all .15s; }
+.bc-flex-toolbar a:hover, .bc-flex-toolbar button:hover { background: #06c755; color: #fff; }
+.bc-flex-hint { font-size: 11px; color: #aaa; margin-top: 4px; }
+
+.bc-target-info { margin: 14px 0 10px; padding: 10px 14px; border-radius: 8px; background: #f5f5f5; font-size: 13px; color: #888; }
+.bc-target-info.selected { background: #f0fff4; color: #333; border: 1px solid #c3f0d0; }
+.bc-target-label { color: #888; margin-right: 4px; }
+.bc-target-count { margin-left: 6px; color: #555; }
+
+.bc-tpl-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 8px; border: 1px solid #eee; margin-bottom: 8px; cursor: pointer; transition: all .15s; font-size: 14px; font-weight: 500; }
+.bc-tpl-item:hover { border-color: #06c755; background: #f0fff4; }
+.bc-tpl-arrow { font-size: 12px; color: #06c755; }
+
+.bc-log-header { justify-content: space-between; margin-bottom: 12px; }
+.bc-num-success { color: #1D9E75; font-weight: 600; }
+.bc-num-fail { color: #e53e3e; font-weight: 600; }
