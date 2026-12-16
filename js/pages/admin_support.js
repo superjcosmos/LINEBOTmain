@@ -4,6 +4,8 @@
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml
 // ⚠️ 2026-11-29（健檢 5g-4）：讀取失敗時顯示錯誤、不再把側邊欄待回覆數字歸零（原本當成「目前沒有留言」）；
 //    時間改用 formatDateTimeText
+// ⚠️ 2026-12-16（健檢 5g-5c）：標題列改 buildPageHeader＋ⓘ；「N 則待回覆」從標題移到工具列；
+//    篩選按鈕改用 pages.css .sup-filter-btn（選中狀態以 class 切換）；「送出回覆」改 btn btn-primary
 
 var _supportAll      = [];
 var _supportFiltered = [];
@@ -27,19 +29,19 @@ async function loadAdminSupport() {
 
 function _buildSupportAdminPage() {
   var pending = _supportAll.filter(function(t){ return t.status === 'pending'; }).length;
+  var infoHtml =
+    '客戶在「聯絡我們」送出的留言會出現在這裡。<br>' +
+    '輸入回覆並送出後，系統會以 Email 通知客戶，該則留言標成「已回覆」。';
 
   return '' +
-  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">' +
-    '<h2 class="page-title" style="margin-bottom:0">💬 客服留言管理' +
-      (pending > 0
-        ? ' <span style="background:#e74c3c;color:#fff;padding:2px 10px;border-radius:12px;font-size:13px;margin-left:8px">' + pending + ' 則待回覆</span>'
-        : ' <span style="background:#06C755;color:#fff;padding:2px 10px;border-radius:12px;font-size:13px;margin-left:8px">全部已回覆</span>') +
-    '</h2>' +
-    '<div style="display:flex;gap:6px">' +
-      '<button onclick="_setSupportFilter(\'all\')"     id="sfAll"     style="padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;background:#1a1a2e;color:#fff">全部（' + _supportAll.length + '）</button>' +
-      '<button onclick="_setSupportFilter(\'pending\')" id="sfPending" style="padding:7px 16px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;font-size:13px;font-weight:600;background:#fff;color:#444">待回覆（' + pending + '）</button>' +
-      '<button onclick="_setSupportFilter(\'replied\')" id="sfReplied" style="padding:7px 16px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;font-size:13px;font-weight:600;background:#fff;color:#444">已回覆（' + (_supportAll.length - pending) + '）</button>' +
-    '</div>' +
+  buildPageHeader('admin_support', infoHtml) +
+  '<div class="toolbar toolbar-row">' +
+    '<button onclick="_setSupportFilter(\'all\')"     id="sfAll"     class="sup-filter-btn active">全部（' + _supportAll.length + '）</button>' +
+    '<button onclick="_setSupportFilter(\'pending\')" id="sfPending" class="sup-filter-btn">待回覆（' + pending + '）</button>' +
+    '<button onclick="_setSupportFilter(\'replied\')" id="sfReplied" class="sup-filter-btn">已回覆（' + (_supportAll.length - pending) + '）</button>' +
+    (pending > 0
+      ? '<span style="background:#e74c3c;color:#fff;padding:2px 10px;border-radius:12px;font-size:13px">' + pending + ' 則待回覆</span>'
+      : '<span style="background:#06C755;color:#fff;padding:2px 10px;border-radius:12px;font-size:13px">全部已回覆</span>') +
   '</div>' +
   '<div id="supportList">' + _renderSupportList(_supportAll) + '</div>';
 }
@@ -84,10 +86,7 @@ function _renderSupportList(tickets) {
             '<input type="text" id="replyInput_' + escHtml(t.id) + '" placeholder="輸入回覆內容，送出後將 Email 通知客戶..."' +
               ' style="flex:1;padding:10px 14px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none"' +
               ' onkeydown="if(event.key===\'Enter\')replySupportMsg(\'' + escHtml(t.id) + '\')">' +
-            '<button onclick="replySupportMsg(\'' + escHtml(t.id) + '\')"' +
-              ' style="background:#06C755;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;white-space:nowrap">' +
-              '送出回覆' +
-            '</button>' +
+            '<button class="btn btn-primary" onclick="replySupportMsg(\'' + escHtml(t.id) + '\')">送出回覆</button>' +
           '</div>'
         : '') +
 
@@ -107,10 +106,7 @@ function _setSupportFilter(status) {
   ['All','Pending','Replied'].forEach(function(s) {
     var btn = document.getElementById('sf' + s);
     if (!btn) return;
-    var isActive = s.toLowerCase() === status;
-    btn.style.background = isActive ? '#1a1a2e' : '#fff';
-    btn.style.color      = isActive ? '#fff'    : '#444';
-    btn.style.border     = isActive ? 'none'    : '1.5px solid #e0e0e0';
+    btn.className = 'sup-filter-btn' + (s.toLowerCase() === status ? ' active' : '');
   });
 }
 
