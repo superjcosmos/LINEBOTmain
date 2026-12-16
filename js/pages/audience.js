@@ -16,6 +16,8 @@
 //   ③ FE-C：標籤清單或目前連結讀取失敗時顯示提示，且這次儲存不變更連結
 //   ④ FE-C：編輯時目前設定的圖文選單不在清單中（已刪除或清單讀取失敗）→ 保留為選項，
 //      避免下拉停在「不切換」、儲存後把設定清掉；圖文選單清單讀取失敗時提示
+// ⚠️ 2026-12-16 第 5g-5c 批：標題列改 buildPageHeader＋ⓘ；工具列改用 .toolbar-row／.toolbar-search／.toolbar-count；
+//    「查看成員」按鈕改 btn btn-sync（原為手刻 inline 樣式）
 // ============================================================
 
 var _audienceAll           = [];
@@ -77,18 +79,19 @@ function _clampAudiencePage() {
 }
 
 function _buildAudienceShell() {
+  var infoHtml =
+    '用戶傳「觸發關鍵字」會自動加入受眾；也可以按「匯入UID」手動加入，或在標籤勾選連結，把符合標籤的用戶推進受眾。<br>' +
+    '受眾與 LINE 官方帳號後台共用同一份，建立後可在推播管理選用。<br>' +
+    '人數與實際不符時，按「同步人數」會依加入紀錄重新計算。';
   return '' +
-    '<h2 class="page-title">受眾管理</h2>' +
+    buildPageHeader('audience', infoHtml) +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<button class="btn btn-primary" onclick="openCreateModal()">＋ 建立受眾</button>' +
-        '<input type="text" id="audienceSearch"' +
+        '<input type="text" id="audienceSearch" class="toolbar-search"' +
           ' placeholder="搜尋關鍵字或名稱..."' +
-          ' oninput="filterAudience()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
-        '<span id="audienceTotalHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+          ' oninput="filterAudience()">' +
+        '<span id="audienceTotalHint" class="toolbar-count"></span>' +
       '</div>' +
       '<div id="audienceTableWrap"></div>' +
       '<div id="audiencePager" style="display:flex;justify-content:center;' +
@@ -268,7 +271,7 @@ function _renderAudienceTable() {
           'onclick="editAudience(' + row.index + ',\'' + escJsStr(rowJson) + '\')">編輯</button> ' +
         '<button class="btn btn-sync" ' +
           'onclick="syncCount(\'' + escJsStr(row.audience_id) + '\',' + row.index + ')">同步人數</button> ' +
-        '<button class="btn" style="background:#e8f0fe;color:#1a73e8;" ' +
+        '<button class="btn btn-sync" ' +
           'onclick="openMembersModal(\'' + escJsStr(row.audience_id) + '\',\'' + escJsStr(row.name) + '\')">查看成員</button> ' +
         '<button class="btn btn-primary" ' +
           'onclick="openImportModal(\'' + escJsStr(row.audience_id) + '\',\'' + escJsStr(row.name) + '\')">匯入UID</button> ' +
