@@ -1,10 +1,15 @@
 // js/pages/userlog.js
+// ⚠️ 2026-11-29（健檢 5g-4）：時間改用 formatDateTimeText；data 為空時防呆
+// ⚠️ 2026-12-16（健檢 5g-5c）：標題列改 buildPageHeader＋ⓘ（標題依側邊欄為「用戶記錄」）；
+//    日期查詢移到卡片內工具列，表格放進 #userLogTableWrap，查詢時只更新表格；
+//    「最新20筆」改 btn btn-sync、「初始化工作表」改 btn btn-sync btn-sm（位置不變）；
+//    載入失敗樣式 loading 改 empty（FE-C 一致）
 
 async function loadUserLog() {
   setContent('<div class="loading">載入中...</div>');
-  var logResult = await apiCall({ action: "getUserLog", limit: 20 });
+  var logResult = await apiCall({ action: 'getUserLog', limit: 20 });
   if (!logResult.success) {
-    setContent('<div class="loading">載入失敗：' + escHtml(logResult.message) + '</div>');
+    setContent('<div class="empty">載入失敗：' + escHtml(logResult.message || '') + '</div>');
     return;
   }
 
@@ -14,70 +19,71 @@ async function loadUserLog() {
   yesterday.setDate(yesterday.getDate() - 1);
   var yesterdayStr = _formatDateStr(yesterday);
 
+  var infoHtml =
+    'LINE 用戶傳給官方帳號的訊息紀錄。<br>' +
+    '預設顯示最新 20 筆，也可以選日期區間查詢。<br>' +
+    '「初始化工作表」只補建缺少的工作表與表頭，不會刪除資料。';
+
   setContent(
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px">' +
-      '<h2 class="page-title" style="margin-bottom:0">使用者記錄</h2>' +
-      '<div style="display:flex;gap:8px;align-items:center">' +
+    buildPageHeader('userlog', infoHtml) +
+    '<div class="card">' +
+      '<div class="toolbar toolbar-row">' +
         '<input type="date" id="dateFrom" value="' + yesterdayStr + '" ' +
           'style="padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none">' +
         '<span style="color:#888">～</span>' +
         '<input type="date" id="dateTo" value="' + todayStr + '" ' +
           'style="padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none">' +
         '<button class="btn btn-primary" onclick="filterByDate()">查詢</button>' +
-        '<button class="btn" style="background:#f0f0f0;color:#666" onclick="resetLog()">最新20筆</button>' +
+        '<button class="btn btn-sync" onclick="resetLog()">最新20筆</button>' +
       '</div>' +
-    '</div>' +
-    '<div class="card" id="userLogCard">' +
-      _buildUserLogTable(logResult.data) +
+      '<div id="userLogTableWrap">' + _buildUserLogTable(logResult.data) + '</div>' +
     '</div>' +
     '<div style="text-align:right;margin-top:8px">' +
-      '<button class="btn" style="background:#f0f0f0;color:#666;font-size:12px" ' +
-        'onclick="initSheet()">⚙ 初始化工作表</button>' +
+      '<button class="btn btn-sync btn-sm" onclick="initSheet()">⚙ 初始化工作表</button>' +
     '</div>'
   );
 }
 
 async function filterByDate() {
-  var from = document.getElementById("dateFrom").value;
-  var to   = document.getElementById("dateTo").value;
+  var from = document.getElementById('dateFrom').value;
+  var to   = document.getElementById('dateTo').value;
 
   if (!from || !to) {
-    showToast("請選擇日期區間", "error");
+    showToast('請選擇日期區間', 'error');
     return;
   }
 
   if (from > to) {
-    showToast("開始日期不能大於結束日期", "error");
+    showToast('開始日期不能大於結束日期', 'error');
     return;
   }
 
-  var card      = document.getElementById("userLogCard");
-  card.innerHTML = '<div class="loading">載入中...</div>';
+  var wrap = document.getElementById('userLogTableWrap');
+  wrap.innerHTML = '<div class="loading">載入中...</div>';
 
   var result = await apiCall({
-    action:    "getUserLog",
+    action:    'getUserLog',
     date_from: from,
     date_to:   to
   });
 
   if (result.success) {
-    card.innerHTML = _buildUserLogTable(result.data);
+    wrap.innerHTML = _buildUserLogTable(result.data);
   } else {
-    card.innerHTML = '<div class="loading">載入失敗：' + escHtml(result.message) + '</div>';
+    wrap.innerHTML = '<div class="empty">載入失敗：' + escHtml(result.message || '') + '</div>';
   }
 }
 
-
 async function resetLog() {
-  var card      = document.getElementById("userLogCard");
-  card.innerHTML = '<div class="loading">載入中...</div>';
+  var wrap = document.getElementById('userLogTableWrap');
+  wrap.innerHTML = '<div class="loading">載入中...</div>';
 
-  var result = await apiCall({ action: "getUserLog", limit: 20 });
+  var result = await apiCall({ action: 'getUserLog', limit: 20 });
 
   if (result.success) {
-    card.innerHTML = _buildUserLogTable(result.data);
+    wrap.innerHTML = _buildUserLogTable(result.data);
   } else {
-    card.innerHTML = '<div class="loading">載入失敗：' + escHtml(result.message) + '</div>';
+    wrap.innerHTML = '<div class="empty">載入失敗：' + escHtml(result.message || '') + '</div>';
   }
 }
 
@@ -85,12 +91,12 @@ function _buildUserLogTable(data) {
   var rows = (data || []).map(function(row) {
     return '<tr>' +
       '<td>' + escHtml(formatDateTimeText(row.time)) + '</td>' +
-      '<td>' + escHtml(row.name || "-") + '</td>' +
-      '<td class="uid-cell">' + escHtml(row.userId || "-") + '</td>' +
-      '<td>' + escHtml(row.raw_message || row.keyword || "-") + '</td>' +
-      '<td>' + escHtml(row.referral_code || "-") + '</td>' +
+      '<td>' + escHtml(row.name || '-') + '</td>' +
+      '<td class="uid-cell">' + escHtml(row.userId || '-') + '</td>' +
+      '<td>' + escHtml(row.raw_message || row.keyword || '-') + '</td>' +
+      '<td>' + escHtml(row.referral_code || '-') + '</td>' +
     '</tr>';
-  }).join("");
+  }).join('');
   return '<table>' +
     '<thead><tr>' +
       '<th>時間</th>' +
@@ -106,7 +112,7 @@ function _buildUserLogTable(data) {
 }
 
 function _formatDateStr(date) {
-  return date.getFullYear() + "-" +
-    String(date.getMonth() + 1).padStart(2, "0") + "-" +
-    String(date.getDate()).padStart(2, "0");
+  return date.getFullYear() + '-' +
+    String(date.getMonth() + 1).padStart(2, '0') + '-' +
+    String(date.getDate()).padStart(2, '0');
 }
