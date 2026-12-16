@@ -25,12 +25,22 @@
 //   ③ FE-C：活動清單、參與紀錄、切換狀態前的重新讀取失敗時顯示錯誤，不再當成空清單
 //   ④ F71：_statusBadge 移到 dom.js
 //   ⑤ 編輯視窗刪除多餘、未關閉的 <div class="form-group">
+// ⚠️ 2026-12-01 F81：openLotteryEditModal 每人可參加次數改為
+//   activity.max_per_user == null ? '' : activity.max_per_user（原本 || '' 會把 0（不限）顯示成空白）
+// ⚠️ 2026-12-16 第 5g-5c 批：
+//   ① Modal 改骨架預建（新增／編輯、參與紀錄、開獎三個），開關改用 openModal／closeModal
+//      （原本 setContent('lottery-modal', …) 動態建立，違反 CODE_STYLE 第二節 2）
+//   ② B 型獎品列抽成 _lotteryPrizeRowHtml，樣式搬到 pages.css（lt-prize-row／lt-prize-input），✕ 改 btn-danger
+//   ③ 類型欄移除無 CSS 定義的 badge class（畫面不變）
+//   ④ 標題列改 buildPageHeader＋ⓘ（決定 61、62）；刪除浮動提示
+//      （toggleLotteryInfoTip、_closeLotteryInfoTipOnOutsideClick、_lotteryInfoTipTimer）
+//   ⑤ 工具列改用 .toolbar-row／.toolbar-search
+//   ⑥ 刪除未使用的全域 lotteryLogData
 var lotteryList = [];
-var lotteryLogData = [];
 var _lotteryShowDisabled = false;
 var _lotterySearchKeyword = '';
-var _lotteryInfoTipTimer = null;
 var _lotteryAudienceList = [];  // getAudienceList 結果（含已刪除）；載入失敗時為 null
+
 async function loadLottery() {
   var results = await Promise.all([
     apiCall({ action: 'getLotteryList' }),
@@ -52,35 +62,29 @@ async function loadLottery() {
   _lotterySearchKeyword = '';
   renderLotteryList();
 }
+
 function renderLotteryList() {
   setContent('mainContent', _buildLotteryShell());
   document.getElementById('lotterySearch').value = _lotterySearchKeyword;
   _renderLotteryTableBody();
 }
+
 function _buildLotteryShell() {
+  var infoHtml =
+    'A 限量搶購：先到先得，額滿即止。<br>' +
+    'B 機率抽獎：依設定機率立即抽出結果。<br>' +
+    'C 報名開獎：先報名，後台手動抽出得獎者。<br>' +
+    'D 點數紅包：搶點數池，先搶先贏，點數搶完為止。<br>' +
+    '每人可參加次數：留空＝限 1 次，0＝不限。<br>' +
+    '已有參與紀錄的活動不能改名、不能刪除，請改用停用。';
   return '' +
-    '<div style="display:flex;align-items:center;gap:8px;position:relative;">' +
-      '<div class="page-title" style="margin:0;">小遊戲管理</div>' +
-      '<button type="button" onclick="toggleLotteryInfoTip(event)" title="功能說明" ' +
-        'style="border:none;background:none;color:#06c755;font-size:16px;font-weight:bold;cursor:pointer;line-height:1;padding:0;">ⓘ</button>' +
-      '<div id="lotteryInfoTip" style="display:none;position:absolute;top:32px;left:0;z-index:50;' +
-        'background:#fff;border:1px solid #ddd;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12);' +
-        'padding:14px 16px;max-width:340px;font-size:13px;line-height:1.6;color:#444;">' +
-        'A 限量搶購：先到先得，額滿即止。<br>' +
-        'B 機率抽獎：依設定機率立即抽出結果。<br>' +
-        'C 報名開獎：先報名，後台手動抽出得獎者。<br>' +
-        'D 點數紅包：搶點數池，先搶先贏，點數搶完為止。' +
-      '</div>' +
-    '</div>' +
+    buildPageHeader('lottery', infoHtml) +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<button class="btn btn-primary" onclick="openLotteryCreateModal()">＋ 新增活動</button>' +
-        '<input type="text" id="lotterySearch"' +
+        '<input type="text" id="lotterySearch" class="toolbar-search"' +
           ' placeholder="搜尋活動名稱..."' +
-          ' oninput="filterLottery()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
+          ' oninput="filterLottery()">' +
         '<button class="btn btn-sync" id="lotteryToggleDisabledBtn" onclick="toggleLotteryShowDisabled()" style="display:none;"></button>' +
       '</div>' +
       '<table>' +
@@ -93,8 +97,17 @@ function _buildLotteryShell() {
         '<tbody id="lottery-table-body"></tbody>' +
       '</table>' +
     '</div>' +
-    '<div id="lottery-modal"></div>';
+    '<div class="modal-overlay" id="lotteryEditModal">' +
+      '<div class="modal modal-scrollable"><div id="lotteryEditBody"></div></div>' +
+    '</div>' +
+    '<div class="modal-overlay" id="lotteryLogModal">' +
+      '<div class="modal modal-scrollable"><div id="lotteryLogBody"></div></div>' +
+    '</div>' +
+    '<div class="modal-overlay" id="lotteryDrawModal">' +
+      '<div class="modal modal-scrollable"><div id="lotteryDrawBody"></div></div>' +
+    '</div>';
 }
+
 function _renderLotteryTableBody() {
   var typeLabel = { A: '限量搶購', B: '機率抽獎', C: '報名開獎', D: '點數紅包' };
   var keyword = _lotterySearchKeyword.trim().toLowerCase();
@@ -129,7 +142,7 @@ function _renderLotteryTableBody() {
     }
     return '<tr>' +
       '<td>' + escHtml(a.activity_name) + '</td>' +
-      '<td><span class="badge badge-' + escHtml(a.type.toLowerCase()) + '">' + escHtml(typeLabel[a.type]) + '</span></td>' +
+      '<td>' + escHtml(typeLabel[a.type] || a.type) + '</td>' +
       '<td>' + escHtml(a.keyword) + '</td>' +
       '<td>' + escHtml(a.start_time || '-') + ' ~ ' + escHtml(a.end_time || '-') + '</td>' +
       '<td>' + limitOrPointsText + '</td>' +
@@ -156,6 +169,7 @@ function _renderLotteryTableBody() {
   }
   _renderLotteryToggleBtn(disabledCount);
 }
+
 // 決定 42：查受眾資訊。unknown＝受眾清單載入失敗、無法判斷
 function _lotteryAudienceInfo(audienceId) {
   if (_lotteryAudienceList === null) return { unknown: true, found: false, active: false, name: '' };
@@ -173,6 +187,7 @@ function _lotteryAudienceInfo(audienceId) {
   }
   return { unknown: false, found: false, active: false, name: '' };
 }
+
 // 決定 42：連結受眾下拉。只列啟用中受眾；目前設定的受眾若已刪除或不存在，仍保留為選項並標示
 // （比照 dom.js buildTagSelectOptions，避免編輯時下拉對不到值、按儲存就把原設定清掉）
 function _buildLotteryAudienceOptions(selectedId) {
@@ -198,6 +213,7 @@ function _buildLotteryAudienceOptions(selectedId) {
   }
   return html;
 }
+
 function _renderLotteryToggleBtn(disabledCount) {
   var btn = document.getElementById('lotteryToggleDisabledBtn');
   if (!btn) return;
@@ -205,37 +221,17 @@ function _renderLotteryToggleBtn(disabledCount) {
   btn.style.display = '';
   btn.textContent = _lotteryShowDisabled ? '隱藏已停用' : '顯示已停用（' + disabledCount + '）';
 }
+
 function filterLottery() {
   _lotterySearchKeyword = document.getElementById('lotterySearch').value || '';
   _renderLotteryTableBody();
 }
+
 function toggleLotteryShowDisabled() {
   _lotteryShowDisabled = !_lotteryShowDisabled;
   _renderLotteryTableBody();
 }
-function toggleLotteryInfoTip(evt) {
-  if (evt) evt.stopPropagation();
-  var tip = document.getElementById('lotteryInfoTip');
-  if (!tip) return;
-  var isShown = tip.style.display === 'block';
-  if (isShown) {
-    tip.style.display = 'none';
-    if (_lotteryInfoTipTimer) { clearTimeout(_lotteryInfoTipTimer); _lotteryInfoTipTimer = null; }
-    return;
-  }
-  tip.style.display = 'block';
-  document.addEventListener('click', _closeLotteryInfoTipOnOutsideClick);
-  if (_lotteryInfoTipTimer) clearTimeout(_lotteryInfoTipTimer);
-  _lotteryInfoTipTimer = setTimeout(function() {
-    tip.style.display = 'none';
-    document.removeEventListener('click', _closeLotteryInfoTipOnOutsideClick);
-  }, 10000);
-}
-function _closeLotteryInfoTipOnOutsideClick() {
-  var tip = document.getElementById('lotteryInfoTip');
-  if (tip) tip.style.display = 'none';
-  document.removeEventListener('click', _closeLotteryInfoTipOnOutsideClick);
-}
+
 // ── 啟用/停用切換 ──
 // ⚠️ 切換前先重新呼叫 getLotteryList 取得當下最新資料，避免瀏覽器手上過時的
 // lotteryList 蓋掉這期間發生的即時變動（例如 D 型 remain_points 持續遞減）
@@ -285,60 +281,59 @@ async function toggleLotteryStatus(rowIndex) {
     }
   });
 }
+
 function openLotteryCreateModal() {
-  setContent('lottery-modal', '' +
-    '<div class="modal-overlay show">' +
-      '<div class="modal modal-scrollable">' +
-        '<h3>新增抽獎活動</h3>' +
-        '<div class="form-group">' +
-          '<label>活動名稱</label>' +
-          '<input id="l-name" type="text" placeholder="例：五月限定抽獎">' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>類型</label>' +
-          '<select id="l-type" onchange="renderLotteryTypeFields()">' +
-            '<option value="A">A 限量搶購（先到先得）</option>' +
-            '<option value="B">B 機率抽獎（即時結果）</option>' +
-            '<option value="C">C 報名開獎（手動抽出）</option>' +
-            '<option value="D">D 點數紅包（搶點數池）</option>' +
-          '</select>' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>觸發關鍵字</label>' +
-          '<input id="l-keyword" type="text" placeholder="例：抽獎">' +
-        '</div>' +
-        '<div class="form-row">' +
-          '<div class="form-group half">' +
-            '<label>開始時間</label>' +
-            '<input id="l-start" type="time">' +
-          '</div>' +
-          '<div class="form-group half">' +
-            '<label>結束時間</label>' +
-            '<input id="l-end" type="time">' +
-          '</div>' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>名額上限（0 = 無限）</label>' +
-          '<input id="l-limit" type="number" value="0" min="0">' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>每人可參加次數（留空 = 限1次，0 = 不限）</label>' +
-          '<input id="l-max-per-user" type="number" placeholder="留空 = 限1次" min="0">' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>連結受眾（選填，供「前往推播」使用）</label>' +
-          '<select id="l-linked-audience-id">' + _buildLotteryAudienceOptions('') + '</select>' +
-        '</div>' +
-        '<div id="lottery-type-fields"></div>' +
-        '<div class="modal-footer">' +
-          '<button class="btn-cancel" onclick="closeLotteryModal()">取消</button>' +
-          '<button class="btn btn-primary" onclick="submitLottery()">建立活動</button>' +
-        '</div>' +
+  setContent('lotteryEditBody', '' +
+    '<h3>新增抽獎活動</h3>' +
+    '<div class="form-group">' +
+      '<label>活動名稱</label>' +
+      '<input id="l-name" type="text" placeholder="例：五月限定抽獎">' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>類型</label>' +
+      '<select id="l-type" onchange="renderLotteryTypeFields()">' +
+        '<option value="A">A 限量搶購（先到先得）</option>' +
+        '<option value="B">B 機率抽獎（即時結果）</option>' +
+        '<option value="C">C 報名開獎（手動抽出）</option>' +
+        '<option value="D">D 點數紅包（搶點數池）</option>' +
+      '</select>' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>觸發關鍵字</label>' +
+      '<input id="l-keyword" type="text" placeholder="例：抽獎">' +
+    '</div>' +
+    '<div class="form-row">' +
+      '<div class="form-group half">' +
+        '<label>開始時間</label>' +
+        '<input id="l-start" type="time">' +
       '</div>' +
+      '<div class="form-group half">' +
+        '<label>結束時間</label>' +
+        '<input id="l-end" type="time">' +
+      '</div>' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>名額上限（0 = 無限）</label>' +
+      '<input id="l-limit" type="number" value="0" min="0">' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>每人可參加次數（留空 = 限1次，0 = 不限）</label>' +
+      '<input id="l-max-per-user" type="number" placeholder="留空 = 限1次" min="0">' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>連結受眾（選填，供「前往推播」使用）</label>' +
+      '<select id="l-linked-audience-id">' + _buildLotteryAudienceOptions('') + '</select>' +
+    '</div>' +
+    '<div id="lottery-type-fields"></div>' +
+    '<div class="modal-footer">' +
+      '<button class="btn-cancel" onclick="closeLotteryModal()">取消</button>' +
+      '<button class="btn btn-primary" onclick="submitLottery()">建立活動</button>' +
     '</div>'
   );
   renderLotteryTypeFields();
+  openModal('lotteryEditModal');
 }
+
 function openLotteryEditModal(rowIndex) {
   var matches = lotteryList.filter(function(a) { return a.row_index === rowIndex; });
   var activity = matches[0];
@@ -346,61 +341,59 @@ function openLotteryEditModal(rowIndex) {
     showToast('找不到此活動資料，請重新整理頁面再試一次', 'error');
     return;
   }
-  setContent('lottery-modal', '' +
-    '<div class="modal-overlay show">' +
-      '<div class="modal modal-scrollable">' +
-        '<h3>編輯抽獎活動</h3>' +
-        '<div class="form-group">' +
-          '<label>活動名稱' + (activity.log_count > 0 ? '（已有參與紀錄，不可修改）' : '') + '</label>' +
-          '<input id="l-name" type="text" value="' + escHtml(activity.activity_name) + '"' +
-            (activity.log_count > 0 ? ' readonly style="background:#f5f5f5;color:#888"' : '') + '>' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>類型（建立後不可變更）</label>' +
-          '<select id="l-type" disabled>' +
-            '<option value="A"' + (activity.type === 'A' ? ' selected' : '') + '>A 限量搶購（先到先得）</option>' +
-            '<option value="B"' + (activity.type === 'B' ? ' selected' : '') + '>B 機率抽獎（即時結果）</option>' +
-            '<option value="C"' + (activity.type === 'C' ? ' selected' : '') + '>C 報名開獎（手動抽出）</option>' +
-            '<option value="D"' + (activity.type === 'D' ? ' selected' : '') + '>D 點數紅包（搶點數池）</option>' +
-          '</select>' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>觸發關鍵字</label>' +
-          '<input id="l-keyword" type="text" value="' + escHtml(activity.keyword) + '">' +
-        '</div>' +
-        '<div class="form-row">' +
-          '<div class="form-group half">' +
-            '<label>開始時間</label>' +
-            '<input id="l-start" type="time" value="' + escHtml(activity.start_time || '') + '">' +
-          '</div>' +
-          '<div class="form-group half">' +
-            '<label>結束時間</label>' +
-            '<input id="l-end" type="time" value="' + escHtml(activity.end_time || '') + '">' +
-          '</div>' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>名額上限（0 = 無限）</label>' +
-          '<input id="l-limit" type="number" value="' + escHtml(activity.limit || 0) + '" min="0">' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>每人可參加次數（留空 = 限1次，0 = 不限）</label>' +
-          '<input id="l-max-per-user" type="number" value="' + escHtml(activity.max_per_user == null ? '' : activity.max_per_user) + '" placeholder="留空 = 限1次" min="0">' +
-        '</div>' +
-        '<div class="form-group">' +
-          '<label>連結受眾（選填，供「前往推播」使用）</label>' +
-          '<select id="l-linked-audience-id">' + _buildLotteryAudienceOptions(activity.linked_audience_id) + '</select>' +
-        '</div>' +
-        '<div id="lottery-type-fields"></div>' +
-        '<div class="modal-footer">' +
-          '<button class="btn-cancel" onclick="closeLotteryModal()">取消</button>' +
-          '<button class="btn btn-primary" onclick="submitLottery(' + rowIndex + ')">儲存變更</button>' +
-        '</div>' +
+  setContent('lotteryEditBody', '' +
+    '<h3>編輯抽獎活動</h3>' +
+    '<div class="form-group">' +
+      '<label>活動名稱' + (activity.log_count > 0 ? '（已有參與紀錄，不可修改）' : '') + '</label>' +
+      '<input id="l-name" type="text" value="' + escHtml(activity.activity_name) + '"' +
+        (activity.log_count > 0 ? ' readonly style="background:#f5f5f5;color:#888"' : '') + '>' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>類型（建立後不可變更）</label>' +
+      '<select id="l-type" disabled>' +
+        '<option value="A"' + (activity.type === 'A' ? ' selected' : '') + '>A 限量搶購（先到先得）</option>' +
+        '<option value="B"' + (activity.type === 'B' ? ' selected' : '') + '>B 機率抽獎（即時結果）</option>' +
+        '<option value="C"' + (activity.type === 'C' ? ' selected' : '') + '>C 報名開獎（手動抽出）</option>' +
+        '<option value="D"' + (activity.type === 'D' ? ' selected' : '') + '>D 點數紅包（搶點數池）</option>' +
+      '</select>' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>觸發關鍵字</label>' +
+      '<input id="l-keyword" type="text" value="' + escHtml(activity.keyword) + '">' +
+    '</div>' +
+    '<div class="form-row">' +
+      '<div class="form-group half">' +
+        '<label>開始時間</label>' +
+        '<input id="l-start" type="time" value="' + escHtml(activity.start_time || '') + '">' +
       '</div>' +
+      '<div class="form-group half">' +
+        '<label>結束時間</label>' +
+        '<input id="l-end" type="time" value="' + escHtml(activity.end_time || '') + '">' +
+      '</div>' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>名額上限（0 = 無限）</label>' +
+      '<input id="l-limit" type="number" value="' + escHtml(activity.limit || 0) + '" min="0">' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>每人可參加次數（留空 = 限1次，0 = 不限）</label>' +
+      '<input id="l-max-per-user" type="number" value="' + escHtml(activity.max_per_user == null ? '' : activity.max_per_user) + '" placeholder="留空 = 限1次" min="0">' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label>連結受眾（選填，供「前往推播」使用）</label>' +
+      '<select id="l-linked-audience-id">' + _buildLotteryAudienceOptions(activity.linked_audience_id) + '</select>' +
+    '</div>' +
+    '<div id="lottery-type-fields"></div>' +
+    '<div class="modal-footer">' +
+      '<button class="btn-cancel" onclick="closeLotteryModal()">取消</button>' +
+      '<button class="btn btn-primary" onclick="submitLottery(' + rowIndex + ')">儲存變更</button>' +
     '</div>'
   );
   renderLotteryTypeFields();
   _prefillLotteryTypeFields(activity);
+  openModal('lotteryEditModal');
 }
+
 function _prefillLotteryTypeFields(activity) {
   if (activity.type === 'A' || activity.type === 'C') {
     var prizeNameEl = document.getElementById('l-prize-name');
@@ -412,18 +405,7 @@ function _prefillLotteryTypeFields(activity) {
     try { pool = JSON.parse(activity.prize_pool || '[]'); } catch (e) { pool = []; }
     var container = document.getElementById('prize-pool-rows');
     if (!container || pool.length === 0) return;
-    container.innerHTML = '';
-    pool.forEach(function(p) {
-      var div = document.createElement('div');
-      div.className = 'prize-row';
-      div.style.cssText = 'display:flex;gap:8px;margin-bottom:8px';
-      div.innerHTML =
-        '<input placeholder="獎品名稱" class="pp-name" style="flex:2;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px" value="' + escHtml(p.name || '') + '">' +
-        '<input placeholder="機率%" type="number" class="pp-prob" style="flex:1;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px" value="' + escHtml(p.prob || 0) + '">' +
-        '<input placeholder="中獎訊息" class="pp-msg" style="flex:2;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px" value="' + escHtml(p.msg || '') + '">' +
-        '<button onclick="this.parentElement.remove()" style="padding:8px;border:none;background:#fff0f0;color:#e53e3e;border-radius:6px;cursor:pointer">✕</button>';
-      container.appendChild(div);
-    });
+    container.innerHTML = pool.map(function(p) { return _lotteryPrizeRowHtml(p, true); }).join('');
     return;
   }
   if (activity.type === 'D') {
@@ -443,12 +425,26 @@ function _prefillLotteryTypeFields(activity) {
     }
   }
 }
+
 // ⚠️ 小遊戲活動一鍵前往推播管理，並預選已連結的受眾
 // 純粹是導航 + 預選提示，到推播頁面後仍可自由改選其他受眾，不鎖定
 function goToBroadcastForActivity(audienceId) {
   window._pendingBroadcastAudienceId = audienceId;
   loadBroadcast();
 }
+
+// 5g-5c：B 型獎品列（原本同一段 HTML 寫了三次）。removable＝是否顯示 ✕ 刪除鈕
+// 機率 0 也要原樣帶入，所以用 == null 判斷空白（比照 F81）
+function _lotteryPrizeRowHtml(p, removable) {
+  p = p || {};
+  return '<div class="prize-row lt-prize-row">' +
+    '<input placeholder="獎品名稱" class="pp-name lt-prize-input" value="' + escHtml(p.name || '') + '">' +
+    '<input placeholder="機率%" type="number" class="pp-prob lt-prize-input" value="' + escHtml(p.prob == null ? '' : p.prob) + '">' +
+    '<input placeholder="中獎訊息" class="pp-msg lt-prize-input" value="' + escHtml(p.msg || '') + '">' +
+    (removable ? '<button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>' : '') +
+  '</div>';
+}
+
 function renderLotteryTypeFields() {
   var type = document.getElementById('l-type').value;
   var html = '';
@@ -462,14 +458,8 @@ function renderLotteryTypeFields() {
     html =
       '<div class="form-group">' +
         '<h4 style="margin-bottom:8px">獎品機率設定（總和需 ≤ 100%）</h4>' +
-        '<div id="prize-pool-rows">' +
-          '<div class="prize-row" style="display:flex;gap:8px;margin-bottom:8px">' +
-            '<input placeholder="獎品名稱" class="pp-name" style="flex:2;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px">' +
-            '<input placeholder="機率%" type="number" class="pp-prob" style="flex:1;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px">' +
-            '<input placeholder="中獎訊息" class="pp-msg" style="flex:2;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px">' +
-          '</div>' +
-        '</div>' +
-        '<button class="btn btn-edit" onclick="addPrizeRow()">＋ 新增獎品</button>' +
+        '<div id="prize-pool-rows">' + _lotteryPrizeRowHtml(null, false) + '</div>' +
+        '<button type="button" class="btn btn-edit" onclick="addPrizeRow()">＋ 新增獎品</button>' +
       '</div>';
   } else if (type === 'C') {
     html =
@@ -496,18 +486,13 @@ function renderLotteryTypeFields() {
   }
   setContent('lottery-type-fields', html);
 }
+
 function addPrizeRow() {
   var container = document.getElementById('prize-pool-rows');
-  var div = document.createElement('div');
-  div.className = 'prize-row';
-  div.style.cssText = 'display:flex;gap:8px;margin-bottom:8px';
-  div.innerHTML =
-    '<input placeholder="獎品名稱" class="pp-name" style="flex:2;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px">' +
-    '<input placeholder="機率%" type="number" class="pp-prob" style="flex:1;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px">' +
-    '<input placeholder="中獎訊息" class="pp-msg" style="flex:2;padding:8px;border:1.5px solid #e0e0e0;border-radius:6px">' +
-    '<button onclick="this.parentElement.remove()" style="padding:8px;border:none;background:#fff0f0;color:#e53e3e;border-radius:6px;cursor:pointer">✕</button>';
-  container.appendChild(div);
+  if (!container) return;
+  container.insertAdjacentHTML('beforeend', _lotteryPrizeRowHtml(null, true));
 }
+
 // ⚠️ 修正：原版此函式內有兩個 var params 宣告，第二個在 apiCall 已送出、
 // showToast 已執行之後才出現，是完全不會被執行到的死碼，且內容不完整
 // （缺 max_per_user，D型專屬欄位也沒帶）。已移除第二個宣告，
@@ -561,6 +546,7 @@ async function submitLottery(rowIndex) {
     showToast(res.message || (rowIndex ? '更新失敗' : '建立失敗'), 'error');
   }
 }
+
 async function viewLotteryLog(activityName) {
   var res = await apiCall({ action: 'getLotteryLog', activity_name: activityName });
   if (!res.success) {
@@ -586,38 +572,34 @@ async function viewLotteryLog(activityName) {
       '<td>' + escHtml(l.status) + '</td>' +
     '</tr>';
   }).join('');
-  setContent('lottery-modal', '' +
-    '<div class="modal-overlay show">' +
-      '<div class="modal modal-scrollable">' +
-        '<h3>' + escHtml(activityName) + ' 參與記錄（' + logs.length + ' 人）</h3>' +
-        '<table>' +
-          '<thead><tr><th>時間</th><th>姓名</th><th>結果</th><th>狀態</th></tr></thead>' +
-          '<tbody>' + (rows || '<tr><td colspan="4" class="empty">尚無記錄</td></tr>') + '</tbody>' +
-        '</table>' +
-        '<div class="modal-footer">' +
-          '<button class="btn-cancel" onclick="closeLotteryModal()">關閉</button>' +
-        '</div>' +
-      '</div>' +
+  setContent('lotteryLogBody', '' +
+    '<h3>' + escHtml(activityName) + ' 參與記錄（' + logs.length + ' 人）</h3>' +
+    '<table>' +
+      '<thead><tr><th>時間</th><th>姓名</th><th>結果</th><th>狀態</th></tr></thead>' +
+      '<tbody>' + (rows || '<tr><td colspan="4" class="empty">尚無記錄</td></tr>') + '</tbody>' +
+    '</table>' +
+    '<div class="modal-footer">' +
+      '<button class="btn-cancel" onclick="closeLotteryModal()">關閉</button>' +
     '</div>'
   );
+  openModal('lotteryLogModal');
 }
+
 function openDrawModal(activityName) {
-  setContent('lottery-modal', '' +
-    '<div class="modal-overlay show">' +
-      '<div class="modal modal-scrollable">' +
-        '<h3>開獎：' + escHtml(activityName) + '</h3>' +
-        '<div class="form-group">' +
-          '<label>抽出人數</label>' +
-          '<input id="draw-count" type="number" value="1" min="1">' +
-        '</div>' +
-        '<div class="modal-footer">' +
-          '<button class="btn-cancel" onclick="closeLotteryModal()">取消</button>' +
-          '<button class="btn btn-primary" onclick="executeDraw(\'' + escJsStr(activityName) + '\')">確認開獎</button>' +
-        '</div>' +
-      '</div>' +
+  setContent('lotteryDrawBody', '' +
+    '<h3>開獎：' + escHtml(activityName) + '</h3>' +
+    '<div class="form-group">' +
+      '<label>抽出人數</label>' +
+      '<input id="draw-count" type="number" value="1" min="1">' +
+    '</div>' +
+    '<div class="modal-footer">' +
+      '<button class="btn-cancel" onclick="closeLotteryModal()">取消</button>' +
+      '<button class="btn btn-primary" onclick="executeDraw(\'' + escJsStr(activityName) + '\')">確認開獎</button>' +
     '</div>'
   );
+  openModal('lotteryDrawModal');
 }
+
 async function executeDraw(activityName) {
   var drawCount = Number(document.getElementById('draw-count').value) || 1;
   var res = await apiCall({
@@ -635,6 +617,7 @@ async function executeDraw(activityName) {
     showToast(res.message || '開獎失敗', 'error');
   }
 }
+
 async function deleteLotteryActivity(rowIndex, activityName) {
   await confirmAndRun('確定刪除活動「' + activityName + '」？', async function() {
     var res = await apiCall({ action: 'deleteLottery', row_index: rowIndex });
@@ -646,6 +629,10 @@ async function deleteLotteryActivity(rowIndex, activityName) {
     }
   });
 }
+
+// 5g-5c：三個 Modal 共用一個關閉函式（名稱沿用，各按鈕不用改）
 function closeLotteryModal() {
-  setContent('lottery-modal', '');
+  closeModal('lotteryEditModal');
+  closeModal('lotteryLogModal');
+  closeModal('lotteryDrawModal');
 }
