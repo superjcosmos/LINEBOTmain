@@ -81,6 +81,20 @@
 .bc-tpl-item:hover { border-color: #06c755; background: #f0fff4; }
 .bc-tpl-arrow { font-size: 12px; color: #06c755; }
 
+/* ── 小遊戲（lottery.js）B 型獎品列：2026-12-16 5g-5c ── */
+.lt-prize-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+.lt-prize-input { padding: 8px; border: 1.5px solid #e0e0e0; border-radius: 6px; font-size: 13px; min-width: 0; }
+.lt-prize-row .pp-name,
+.lt-prize-row .pp-msg  { flex: 2; }
+.lt-prize-row .pp-prob { flex: 1; }
+
+/* ── 客服留言管理（admin_support.js）篩選按鈕：2026-12-16 5g-5c ── */
+.sup-filter-btn {
+  padding: 7px 16px; border-radius: 8px; border: 1.5px solid #e0e0e0;
+  cursor: pointer; font-size: 13px; font-weight: 600; background: #fff; color: #444;
+}
+.sup-filter-btn.active { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+
 .bc-log-header { justify-content: space-between; margin-bottom: 12px; }
 .bc-num-success { color: #1D9E75; font-weight: 600; }
 .bc-num-fail { color: #e53e3e; font-weight: 600; }
