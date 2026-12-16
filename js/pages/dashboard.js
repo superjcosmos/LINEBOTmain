@@ -1,60 +1,65 @@
 // js/pages/dashboard.js
+// ⚠️ 2026-11-29（健檢 5g-4）：loadDashboard 載入失敗顯示原因、const 改 var
+// ⚠️ 2026-12-16（健檢 5g-5c）：renderDashboard 樣板字串改 + 串接（決定 57）；
+//    標題列改 buildPageHeader＋ⓘ，「您的推薦碼」移進 ⓘ；統計數字經 escHtml
 
 async function loadDashboard() {
   setContent('mainContent', '<div class="loading">載入儀表板...</div>');
   var res = await apiCall({ action: 'getDashboardStats' });
   if (!res.success) {
-    // 5g-4 FE-C：顯示失敗原因（其餘 ES6 寫法留到 5g-5）
     setContent('mainContent', '<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
     return;
   }
   renderDashboard(res.data);
 }
 function renderDashboard(stats) {
-  setContent('mainContent', `
-    <div class="page-title">儀表板<span style="font-size:13px;font-weight:400;color:#888;margin-left:12px">您的推薦碼：${escHtml(authState.clientId)}</span></div>
+  var infoHtml =
+    '您的推薦碼：<strong>' + escHtml(authState.clientId) + '</strong>（推薦計畫詳見「我的帳號」）';
 
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px">
-      <div class="card" style="text-align:center;padding:20px">
-        <div style="font-size:13px;color:#888;margin-bottom:8px">總用戶數</div>
-        <div style="font-size:32px;font-weight:700;color:#1a1a2e">${stats.total_users.toLocaleString()}</div>
-      </div>
-      <div class="card" style="text-align:center;padding:20px">
-        <div style="font-size:13px;color:#888;margin-bottom:8px">今日訊息</div>
-        <div style="font-size:32px;font-weight:700;color:#06C755">${stats.today_messages.toLocaleString()}</div>
-      </div>
-      <div class="card" style="text-align:center;padding:20px">
-        <div style="font-size:13px;color:#888;margin-bottom:8px">受眾群組</div>
-        <div style="font-size:32px;font-weight:700;color:#3b82f6">${stats.total_audiences}</div>
-      </div>
-      <div class="card" style="text-align:center;padding:20px">
-        <div style="font-size:13px;color:#888;margin-bottom:8px">抽獎參與 / 中獎</div>
-        <div style="font-size:32px;font-weight:700;color:#f59e0b">${stats.lottery_total} / ${stats.lottery_won}</div>
-      </div>
-    </div>
+  setContent('mainContent',
+    buildPageHeader('dashboard', infoHtml) +
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px">
-      <div class="card">
-        <div style="font-weight:600;margin-bottom:16px">近7天活躍用戶</div>
-        <canvas id="chart-dau" width="500" height="200"></canvas>
-      </div>
-      <div class="card">
-        <div style="font-weight:600;margin-bottom:16px">近7天新增用戶</div>
-        <canvas id="chart-new" width="500" height="200"></canvas>
-      </div>
-    </div>
+    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px">' +
+      '<div class="card" style="text-align:center;padding:20px">' +
+        '<div style="font-size:13px;color:#888;margin-bottom:8px">總用戶數</div>' +
+        '<div style="font-size:32px;font-weight:700;color:#1a1a2e">' + escHtml(stats.total_users.toLocaleString()) + '</div>' +
+      '</div>' +
+      '<div class="card" style="text-align:center;padding:20px">' +
+        '<div style="font-size:13px;color:#888;margin-bottom:8px">今日訊息</div>' +
+        '<div style="font-size:32px;font-weight:700;color:#06C755">' + escHtml(stats.today_messages.toLocaleString()) + '</div>' +
+      '</div>' +
+      '<div class="card" style="text-align:center;padding:20px">' +
+        '<div style="font-size:13px;color:#888;margin-bottom:8px">受眾群組</div>' +
+        '<div style="font-size:32px;font-weight:700;color:#3b82f6">' + escHtml(stats.total_audiences) + '</div>' +
+      '</div>' +
+      '<div class="card" style="text-align:center;padding:20px">' +
+        '<div style="font-size:13px;color:#888;margin-bottom:8px">抽獎參與 / 中獎</div>' +
+        '<div style="font-size:32px;font-weight:700;color:#f59e0b">' + escHtml(stats.lottery_total) + ' / ' + escHtml(stats.lottery_won) + '</div>' +
+      '</div>' +
+    '</div>' +
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-      <div class="card">
-        <div style="font-weight:600;margin-bottom:16px">受眾人數排行 Top 10</div>
-        <canvas id="chart-audience" width="500" height="260"></canvas>
-      </div>
-      <div class="card">
-        <div style="font-weight:600;margin-bottom:16px">熱門關鍵字 Top 10</div>
-        <canvas id="chart-keywords" width="500" height="260"></canvas>
-      </div>
-    </div>
-  `);
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px">' +
+      '<div class="card">' +
+        '<div style="font-weight:600;margin-bottom:16px">近7天活躍用戶</div>' +
+        '<canvas id="chart-dau" width="500" height="200"></canvas>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div style="font-weight:600;margin-bottom:16px">近7天新增用戶</div>' +
+        '<canvas id="chart-new" width="500" height="200"></canvas>' +
+      '</div>' +
+    '</div>' +
+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">' +
+      '<div class="card">' +
+        '<div style="font-weight:600;margin-bottom:16px">受眾人數排行 Top 10</div>' +
+        '<canvas id="chart-audience" width="500" height="260"></canvas>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div style="font-weight:600;margin-bottom:16px">熱門關鍵字 Top 10</div>' +
+        '<canvas id="chart-keywords" width="500" height="260"></canvas>' +
+      '</div>' +
+    '</div>'
+  );
 
   setTimeout(function() {
     drawLineChart('chart-dau',      stats.daily_active_users, '#06C755');
