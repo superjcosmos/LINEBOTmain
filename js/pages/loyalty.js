@@ -15,6 +15,9 @@
 //   ② 清單新增「建立時間」欄；狀態改用 _statusBadge；會員「最後記錄」改用 formatDateTimeText
 //   ③ FE-C：清單、會員點數、貼標用標籤清單讀取失敗時顯示錯誤；
 //      用戶搜尋快取只存成功結果（原本失敗一次後永遠是空清單）
+// ⚠️ 2026-12-16 第 5g-5c 批：標題列改 buildPageHeader＋ⓘ（標題依側邊欄改為「點數卡」）；
+//    工具列改用 .toolbar-row／.toolbar-search／.toolbar-count；「調整點數」改 btn btn-edit btn-sm、
+//    「手動加/扣點」改 btn-sm（原為手刻 inline 樣式）；兩個 Modal 改用 .modal-scrollable
 // ============================================================
 
 var _loyaltyCards      = [];
@@ -45,24 +48,25 @@ async function loadLoyalty(preserveView) {
 // 主頁：外框（只建一次）＋ 點數卡清單
 // ══════════════════════════════════════════
 function _buildLoyaltyShell() {
+  var infoHtml =
+    '三種模式：消費集點、儲值扣點、雙模式。<br>' +
+    '用戶傳設定的關鍵字即可集點、查詢、兌換或扣點；後台可在「會員點數」手動加／扣點。<br>' +
+    '已有集點或兌換紀錄的點數卡不能刪除，請改用停用。';
   return '' +
-    '<h2 class="page-title">點數卡管理</h2>' +
+    buildPageHeader('loyalty', infoHtml) +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<button class="btn btn-primary" onclick="openCardModal()">＋ 新增點數卡</button>' +
-        '<input type="text" id="loyaltyCardSearch"' +
+        '<input type="text" id="loyaltyCardSearch" class="toolbar-search"' +
           ' placeholder="搜尋卡片名稱、ID 或關鍵字..."' +
-          ' oninput="filterLoyaltyCards()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
+          ' oninput="filterLoyaltyCards()">' +
         '<button class="btn btn-sync" id="loyaltyToggleDisabledBtn" onclick="toggleShowDisabledCards()" style="display:none;"></button>' +
-        '<span id="loyaltyCardHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+        '<span id="loyaltyCardHint" class="toolbar-count"></span>' +
       '</div>' +
       '<div id="loyaltyCardTableWrap"></div>' +
     '</div>' +
     '<div class="modal-overlay" id="cardModal">' +
-      '<div class="modal" style="max-width:540px;max-height:90vh;overflow-y:auto">' +
+      '<div class="modal modal-scrollable" style="max-width:540px">' +
         '<h3 id="cardModalTitle">新增點數卡</h3>' +
         '<div id="cardModalForm"></div>' +
         '<div class="modal-footer">' +
@@ -72,12 +76,12 @@ function _buildLoyaltyShell() {
       '</div>' +
     '</div>' +
     '<div class="modal-overlay" id="userPointsModal">' +
-      '<div class="modal" style="max-width:640px;max-height:90vh;overflow-y:auto">' +
+      '<div class="modal modal-scrollable" style="max-width:640px">' +
         '<h3 id="userPointsTitle">會員點數</h3>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
           '<input type="text" id="loyaltySearch" placeholder="搜尋姓名 / UID" oninput="filterLoyaltyUsers()"' +
             ' style="padding:7px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none;width:200px">' +
-          '<button class="btn btn-primary" onclick="openAdjustModalNew()" style="font-size:12px;padding:5px 12px">手動加/扣點</button>' +
+          '<button class="btn btn-primary btn-sm" onclick="openAdjustModalNew()">手動加/扣點</button>' +
         '</div>' +
         '<span id="loyaltyUserHint" style="color:#888;font-size:12px;display:block;margin-bottom:8px"></span>' +
         '<div id="loyaltyUserTable"></div>' +
@@ -455,8 +459,7 @@ function _renderLoyaltyUserTable() {
       '<td style="text-align:center;font-weight:600;color:#534AB7;font-size:16px">' + u.balance + '</td>' +
       '<td style="font-size:12px;color:#aaa;white-space:nowrap;">' + escHtml(formatDateTimeText(u.last_time)) + '</td>' +
       '<td style="text-align:center">' +
-        '<button onclick="openAdjustModalForUser(' + (start + idx) + ')" ' +
-          'style="font-size:12px;padding:4px 10px;border:1px solid #534AB7;color:#534AB7;background:#fff;border-radius:6px;cursor:pointer">調整點數</button>' +
+        '<button class="btn btn-edit btn-sm" onclick="openAdjustModalForUser(' + (start + idx) + ')">調整點數</button>' +
       '</td>' +
     '</tr>';
   }).join('');
