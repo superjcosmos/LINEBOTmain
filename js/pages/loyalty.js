@@ -455,7 +455,7 @@ function _renderLoyaltyUserTable() {
   var rows  = page.map(function(u, idx) {
     return '<tr>' +
       '<td>' + escHtml(u.display_name || '-') + '</td>' +
-      '<td style="font-size:11px;color:#888">' + escHtml(u.user_id) + '</td>' +
+      '<td style="font-size:11px;color:#888;word-break:break-all">' + escHtml(u.user_id) + '</td>' +
       '<td style="text-align:center;font-weight:600;color:#534AB7;font-size:16px">' + u.balance + '</td>' +
       '<td style="font-size:12px;color:#aaa;white-space:nowrap;">' + escHtml(formatDateTimeText(u.last_time)) + '</td>' +
       '<td style="text-align:center">' +
