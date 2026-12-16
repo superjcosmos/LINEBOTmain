@@ -5,6 +5,8 @@
 // ⚠️ 下方 _pcFeatureTableHtml() 的方案功能對照表是「靜態寫死」的行銷展示內容，
 //    不會自動反映 Master Sheet 的 Features 權限分層表，兩邊需要手動保持同步
 // ⚠️ 2026-11-14 第 4b 批：畫面上的到期日一律改顯示「服務至」（後端 serviceUntil／service_until）
+// ⚠️ 2026-12-16 第 5g-5c 批：樣板字串全部改 + 串接（CODE_STYLE 第二節 6）；兩種畫面標題改由
+//    _pcHeaderHtml（buildPageHeader('planconfirm')＋ⓘ）產生，一律顯示「訂閱方案」（決定 61，J 同意）
 // ============================================================
 
 var PLAN_CONFIRM_TERMS_VERSION = 'v1';
@@ -23,26 +25,35 @@ async function loadPlanConfirm() {
 }
 
 function _pcFeatureTableHtml() {
-  return `
-    <div style="margin-top:16px;padding:12px;background:#faf9f6;border-radius:8px">
-      <div style="font-weight:600;margin-bottom:8px;font-size:13px">方案功能比較</div>
-      <table style="width:100%;border-collapse:collapse;font-size:12px">
-        <tr style="color:#888;text-align:center">
-          <td style="text-align:left"></td><td>Basic</td><td>Advanced</td><td>Enterprise</td>
-        </tr>
-        <tr>
-          <td>儀表板／用戶記錄／用戶總覽／自動回覆／標籤管理／受眾管理／推薦碼／聯絡我們／資料匯出／黑名單</td>
-          <td style="text-align:center">✓</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td>
-        </tr>
-        <tr><td>推播管理（依標籤/受眾精準推播）</td><td style="text-align:center">－</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr>
-        <tr><td>圖文選單</td><td style="text-align:center">－</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr>
-        <tr><td>點數卡</td><td style="text-align:center">－</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr>
-        <tr><td>優惠券（折扣券建立／發放／核銷）</td><td style="text-align:center">－</td><td style="text-align:center">✓</td><td style="text-align:center">✓</td></tr>
-        <tr><td>序號池自動派發</td><td style="text-align:center">－</td><td style="text-align:center">－</td><td style="text-align:center">✓</td></tr>
-        <tr><td>小遊戲</td><td style="text-align:center">－</td><td style="text-align:center">－</td><td style="text-align:center">✓</td></tr>
-      </table>
-    </div>
-  `;
+  var Y = '<td style="text-align:center">✓</td>';
+  var N = '<td style="text-align:center">－</td>';
+  return '' +
+    '<div style="margin-top:16px;padding:12px;background:#faf9f6;border-radius:8px">' +
+      '<div style="font-weight:600;margin-bottom:8px;font-size:13px">方案功能比較</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:12px">' +
+        '<tr style="color:#888;text-align:center">' +
+          '<td style="text-align:left"></td><td>Basic</td><td>Advanced</td><td>Enterprise</td>' +
+        '</tr>' +
+        '<tr>' +
+          '<td>儀表板／用戶記錄／用戶總覽／自動回覆／標籤管理／受眾管理／推薦碼／聯絡我們／資料匯出／黑名單</td>' +
+          Y + Y + Y +
+        '</tr>' +
+        '<tr><td>推播管理（依標籤/受眾精準推播）</td>' + N + Y + Y + '</tr>' +
+        '<tr><td>圖文選單</td>' + N + Y + Y + '</tr>' +
+        '<tr><td>點數卡</td>' + N + Y + Y + '</tr>' +
+        '<tr><td>優惠券（折扣券建立／發放／核銷）</td>' + N + Y + Y + '</tr>' +
+        '<tr><td>序號池自動派發</td>' + N + N + Y + '</tr>' +
+        '<tr><td>小遊戲</td>' + N + N + Y + '</tr>' +
+      '</table>' +
+    '</div>';
+}
+
+// 5g-5c：兩種畫面共用的標題列＋ⓘ（標題一律顯示 PAGES.planconfirm 的「訂閱方案」，決定 61）
+function _pcHeaderHtml() {
+  return buildPageHeader('planconfirm',
+    '試用期間或服務到期後，可在這裡選擇正式方案並同意服務條款。<br>' +
+    '使用中可「提前續約」：方案沿用，服務期限往後延長。<br>' +
+    '季繳多送 15 天使用期。');
 }
 
 function renderPlanConfirm(d) {
@@ -53,85 +64,87 @@ function renderPlanConfirm(d) {
   if (!canSubmit) {
     var renewalLabel = (d.renewal_preference === 'auto_renew') ? '到期自動續約季繳'
                       : (d.renewal_preference === 'once' ? '僅本次季繳' : '-');
-    setContent(`
-      <div class="page-title">📋 訂閱方案</div>
-      <div class="card" style="max-width:560px;padding:24px">
-        <div style="font-size:15px;font-weight:600;margin-bottom:16px">目前方案設定</div>
-        <div style="display:grid;grid-template-columns:120px 1fr;row-gap:12px;font-size:14px">
-          <div style="color:#888">方案</div>
-          <div>${escHtml(planLabel(d.plan))}</div>
-          <div style="color:#888">繳費方式</div>
-          <div>${escHtml(d.billing_cycle === 'quarterly' ? '季繳' : '月繳')}</div>
-          <div style="color:#888">續約偏好</div>
-          <div>${escHtml(renewalLabel)}</div>
-          <div style="color:#888">服務至</div>
-          <div>${escHtml(d.serviceUntil || '-')}</div>
-        </div>
+    var isQuarterly = d.billing_cycle === 'quarterly';
+    var isAutoRenew = d.renewal_preference === 'auto_renew';
+    setContent(
+      _pcHeaderHtml() +
+      '<div class="card" style="max-width:560px;padding:24px">' +
+        '<div style="font-size:15px;font-weight:600;margin-bottom:16px">目前方案設定</div>' +
+        '<div style="display:grid;grid-template-columns:120px 1fr;row-gap:12px;font-size:14px">' +
+          '<div style="color:#888">方案</div>' +
+          '<div>' + escHtml(planLabel(d.plan)) + '</div>' +
+          '<div style="color:#888">繳費方式</div>' +
+          '<div>' + escHtml(isQuarterly ? '季繳' : '月繳') + '</div>' +
+          '<div style="color:#888">續約偏好</div>' +
+          '<div>' + escHtml(renewalLabel) + '</div>' +
+          '<div style="color:#888">服務至</div>' +
+          '<div>' + escHtml(d.serviceUntil || '-') + '</div>' +
+        '</div>' +
 
-        <div style="margin-top:20px;padding-top:16px;border-top:1px solid #eee">
-          <div style="font-weight:600;margin-bottom:10px;font-size:14px">提前續約</div>
-          <div style="display:grid;row-gap:12px;font-size:14px">
-            <div>
-              <div style="color:#888;margin-bottom:6px">繳費方式</div>
-              <select id="pcRenewCycle" class="form-input" onchange="_pcToggleRenewRenewalField()">
-                <option value="monthly" ${d.billing_cycle !== 'quarterly' ? 'selected' : ''}>月繳</option>
-                <option value="quarterly" ${d.billing_cycle === 'quarterly' ? 'selected' : ''}>季繳（多送15天使用期）</option>
-              </select>
-            </div>
-            <div id="pcRenewRenewalWrap" style="display:${d.billing_cycle === 'quarterly' ? 'block' : 'none'}">
-              <div style="color:#888;margin-bottom:6px">季繳到期後續約方式</div>
-              <select id="pcRenewRenewal" class="form-input">
-                <option value="once" ${d.renewal_preference !== 'auto_renew' ? 'selected' : ''}>僅本次季繳，到期轉回月繳</option>
-                <option value="auto_renew" ${d.renewal_preference === 'auto_renew' ? 'selected' : ''}>到期自動續約季繳</option>
-              </select>
-            </div>
-            <button class="btn btn-primary" onclick="_pcRenewNow()">確認提前續約</button>
-          </div>
-        </div>
+        '<div style="margin-top:20px;padding-top:16px;border-top:1px solid #eee">' +
+          '<div style="font-weight:600;margin-bottom:10px;font-size:14px">提前續約</div>' +
+          '<div style="display:grid;row-gap:12px;font-size:14px">' +
+            '<div>' +
+              '<div style="color:#888;margin-bottom:6px">繳費方式</div>' +
+              '<select id="pcRenewCycle" class="form-input" onchange="_pcToggleRenewRenewalField()">' +
+                '<option value="monthly"' + (!isQuarterly ? ' selected' : '') + '>月繳</option>' +
+                '<option value="quarterly"' + (isQuarterly ? ' selected' : '') + '>季繳（多送15天使用期）</option>' +
+              '</select>' +
+            '</div>' +
+            '<div id="pcRenewRenewalWrap" style="display:' + (isQuarterly ? 'block' : 'none') + '">' +
+              '<div style="color:#888;margin-bottom:6px">季繳到期後續約方式</div>' +
+              '<select id="pcRenewRenewal" class="form-input">' +
+                '<option value="once"' + (!isAutoRenew ? ' selected' : '') + '>僅本次季繳，到期轉回月繳</option>' +
+                '<option value="auto_renew"' + (isAutoRenew ? ' selected' : '') + '>到期自動續約季繳</option>' +
+              '</select>' +
+            '</div>' +
+            '<button class="btn btn-primary" onclick="_pcRenewNow()">確認提前續約</button>' +
+          '</div>' +
+        '</div>' +
 
-        <p style="font-size:13px;color:#aaa;margin-top:16px">如需變更「方案」（例如Basic改Advanced），請直接與我們聯繫（superjcosmos@gmail.com），變更方案需要重新核算費用，無法自助處理。</p>
-      </div>
-      ${_pcFeatureTableHtml()}
-    `);
+        '<p style="font-size:13px;color:#aaa;margin-top:16px">如需變更「方案」（例如Basic改Advanced），請直接與我們聯繫（superjcosmos@gmail.com），變更方案需要重新核算費用，無法自助處理。</p>' +
+      '</div>' +
+      _pcFeatureTableHtml()
+    );
     return;
   }
 
-  setContent(`
-    <div class="page-title">📋 確認訂閱方案</div>
-    <div class="card" style="max-width:560px;padding:24px">
-      <div style="display:grid;row-gap:16px;font-size:14px">
-        <div>
-          <div style="color:#888;margin-bottom:6px">選擇方案</div>
-          <select id="pcPlan" class="form-input">
-            <option value="basic">Basic（基礎方案）</option>
-            <option value="advanced">Advanced（進階方案）</option>
-            <option value="enterprise">Enterprise（企業方案）</option>
-          </select>
-        </div>
-        <div>
-          <div style="color:#888;margin-bottom:6px">繳費方式</div>
-          <select id="pcBillingCycle" class="form-input" onchange="_pcToggleRenewalField()">
-            <option value="monthly">月繳</option>
-            <option value="quarterly">季繳（多送15天使用期）</option>
-          </select>
-        </div>
-        <div id="pcRenewalWrap" style="display:none">
-          <div style="color:#888;margin-bottom:6px">季繳到期後續約方式</div>
-          <select id="pcRenewal" class="form-input">
-            <option value="once">僅本次季繳，到期轉回月繳</option>
-            <option value="auto_renew">到期自動續約季繳</option>
-          </select>
-        </div>
-        <label style="font-size:13px">
-          <input type="checkbox" id="pcTermsAgree">
-          我已閱讀並同意
-          <a href="${PLAN_CONFIRM_TERMS_URL}" target="_blank">《服務條款》${escHtml(PLAN_CONFIRM_TERMS_VERSION)}</a>
-        </label>
-        <button class="btn btn-primary" onclick="_pcSubmit()">確認送出</button>
-      </div>
-    </div>
-    ${_pcFeatureTableHtml()}
-  `);
+  setContent(
+    _pcHeaderHtml() +
+    '<div class="card" style="max-width:560px;padding:24px">' +
+      '<div style="display:grid;row-gap:16px;font-size:14px">' +
+        '<div>' +
+          '<div style="color:#888;margin-bottom:6px">選擇方案</div>' +
+          '<select id="pcPlan" class="form-input">' +
+            '<option value="basic">Basic（基礎方案）</option>' +
+            '<option value="advanced">Advanced（進階方案）</option>' +
+            '<option value="enterprise">Enterprise（企業方案）</option>' +
+          '</select>' +
+        '</div>' +
+        '<div>' +
+          '<div style="color:#888;margin-bottom:6px">繳費方式</div>' +
+          '<select id="pcBillingCycle" class="form-input" onchange="_pcToggleRenewalField()">' +
+            '<option value="monthly">月繳</option>' +
+            '<option value="quarterly">季繳（多送15天使用期）</option>' +
+          '</select>' +
+        '</div>' +
+        '<div id="pcRenewalWrap" style="display:none">' +
+          '<div style="color:#888;margin-bottom:6px">季繳到期後續約方式</div>' +
+          '<select id="pcRenewal" class="form-input">' +
+            '<option value="once">僅本次季繳，到期轉回月繳</option>' +
+            '<option value="auto_renew">到期自動續約季繳</option>' +
+          '</select>' +
+        '</div>' +
+        '<label style="font-size:13px">' +
+          '<input type="checkbox" id="pcTermsAgree">' +
+          ' 我已閱讀並同意 ' +
+          '<a href="' + PLAN_CONFIRM_TERMS_URL + '" target="_blank">《服務條款》' + escHtml(PLAN_CONFIRM_TERMS_VERSION) + '</a>' +
+        '</label>' +
+        '<button class="btn btn-primary" onclick="_pcSubmit()">確認送出</button>' +
+      '</div>' +
+    '</div>' +
+    _pcFeatureTableHtml()
+  );
 }
 
 function _pcToggleRenewalField() {
