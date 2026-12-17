@@ -67,9 +67,8 @@ function _syncUserLogDateTo() {
   if (maxStr > todayStr) maxStr = todayStr;
   toEl.min = fromEl.value;
   toEl.max = maxStr;
-  if (!toEl.value || toEl.value < fromEl.value || toEl.value > maxStr) {
-    toEl.value = maxStr;
-  }
+  toEl.value = maxStr;
+
 }
 
 async function filterByDate() {
