@@ -4,6 +4,8 @@
 //    日期查詢移到卡片內工具列，表格放進 #userLogTableWrap，查詢時只更新表格；
 //    「最新20筆」改 btn btn-sync、「初始化工作表」改 btn btn-sync btn-sm（位置不變）；
 //    載入失敗樣式 loading 改 empty（FE-C 一致）
+//    按鈕改名「回到最新20筆」；工具列新增「目前顯示：…」提示（_setUserLogHint），
+//    日期查詢時顯示區間與天數（J 12-16 決定；不提供「顯示全部」，避免讀整張 UserLog）
 
 async function loadUserLog() {
   setContent('<div class="loading">載入中...</div>');
@@ -34,7 +36,8 @@ async function loadUserLog() {
         '<input type="date" id="dateTo" value="' + todayStr + '" ' +
           'style="padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none">' +
         '<button class="btn btn-primary" onclick="filterByDate()">查詢</button>' +
-        '<button class="btn btn-sync" onclick="resetLog()">最新20筆</button>' +
+        '<button class="btn btn-sync" onclick="resetLog()">回到最新20筆</button>' +
+        '<span id="userLogHint" class="toolbar-count">目前顯示：最新 20 筆</span>' +
       '</div>' +
       '<div id="userLogTableWrap">' + _buildUserLogTable(logResult.data) + '</div>' +
     '</div>' +
@@ -69,8 +72,11 @@ async function filterByDate() {
 
   if (result.success) {
     wrap.innerHTML = _buildUserLogTable(result.data);
+    var days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+    _setUserLogHint('目前顯示：' + from.replace(/-/g, '/') + '～' + to.replace(/-/g, '/') + '（' + days + ' 天內的訊息）');
   } else {
     wrap.innerHTML = '<div class="empty">載入失敗：' + escHtml(result.message || '') + '</div>';
+    _setUserLogHint('');
   }
 }
 
@@ -82,9 +88,17 @@ async function resetLog() {
 
   if (result.success) {
     wrap.innerHTML = _buildUserLogTable(result.data);
+    _setUserLogHint('目前顯示：最新 20 筆');
   } else {
     wrap.innerHTML = '<div class="empty">載入失敗：' + escHtml(result.message || '') + '</div>';
+    _setUserLogHint('');
   }
+}
+
+// 工具列「目前顯示：…」提示（textContent，不需 escHtml）
+function _setUserLogHint(text) {
+  var hint = document.getElementById('userLogHint');
+  if (hint) hint.textContent = text;
 }
 
 function _buildUserLogTable(data) {
