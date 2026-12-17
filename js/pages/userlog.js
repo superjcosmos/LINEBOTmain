@@ -6,6 +6,9 @@
 //    載入失敗樣式 loading 改 empty（FE-C 一致）
 //    按鈕改名「回到最新20筆」；工具列新增「目前顯示：…」提示（_setUserLogHint），
 //    日期查詢時顯示區間與天數（J 12-16 決定；不提供「顯示全部」，避免讀整張 UserLog）
+//    日期查詢區間最多 31 天（_USERLOG_MAX_DAYS），超過時提示且不送出；查詢鈕旁顯示此限制（J 12-17 決定）
+
+var _USERLOG_MAX_DAYS = 31;
 
 async function loadUserLog() {
   setContent('<div class="loading">載入中...</div>');
@@ -36,6 +39,7 @@ async function loadUserLog() {
         '<input type="date" id="dateTo" value="' + todayStr + '" ' +
           'style="padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none">' +
         '<button class="btn btn-primary" onclick="filterByDate()">查詢</button>' +
+        '<span style="color:#888;font-size:12px">區間最多 ' + _USERLOG_MAX_DAYS + ' 天</span>' +
         '<button class="btn btn-sync" onclick="resetLog()">回到最新20筆</button>' +
         '<span id="userLogHint" class="toolbar-count">目前顯示：最新 20 筆</span>' +
       '</div>' +
@@ -61,6 +65,12 @@ async function filterByDate() {
     return;
   }
 
+  var days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  if (days > _USERLOG_MAX_DAYS) {
+    showToast('查詢區間最多 ' + _USERLOG_MAX_DAYS + ' 天（目前選了 ' + days + ' 天），請縮小日期範圍', 'error');
+    return;
+  }
+
   var wrap = document.getElementById('userLogTableWrap');
   wrap.innerHTML = '<div class="loading">載入中...</div>';
 
@@ -72,7 +82,6 @@ async function filterByDate() {
 
   if (result.success) {
     wrap.innerHTML = _buildUserLogTable(result.data);
-    var days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
     _setUserLogHint('目前顯示：' + from.replace(/-/g, '/') + '～' + to.replace(/-/g, '/') + '（' + days + ' 天內的訊息）');
   } else {
     wrap.innerHTML = '<div class="empty">載入失敗：' + escHtml(result.message || '') + '</div>';
