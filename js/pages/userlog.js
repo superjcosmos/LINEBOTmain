@@ -7,6 +7,8 @@
 //    按鈕改名「回到最新20筆」；工具列新增「目前顯示：…」提示（_setUserLogHint），
 //    日期查詢時顯示區間與天數（J 12-16 決定；不提供「顯示全部」，避免讀整張 UserLog）
 //    日期查詢區間最多 31 天（_USERLOG_MAX_DAYS），超過時提示且不送出；查詢鈕旁顯示此限制（J 12-17 決定）
+//    改開始日時自動調整結束日（_syncUserLogDateTo）：結束日仍在有效範圍就保留，否則改成「開始日＋30 天」
+//    （不超過今天）；結束日的日曆只能選有效範圍（J 12-17 要求）
 
 var _USERLOG_MAX_DAYS = 31;
 
@@ -33,7 +35,7 @@ async function loadUserLog() {
     buildPageHeader('userlog', infoHtml) +
     '<div class="card">' +
       '<div class="toolbar toolbar-row">' +
-        '<input type="date" id="dateFrom" value="' + yesterdayStr + '" ' +
+        '<input type="date" id="dateFrom" value="' + yesterdayStr + '" max="' + todayStr + '" onchange="_syncUserLogDateTo()" ' +
           'style="padding:8px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none">' +
         '<span style="color:#888">～</span>' +
         '<input type="date" id="dateTo" value="' + todayStr + '" ' +
@@ -49,6 +51,25 @@ async function loadUserLog() {
       '<button class="btn btn-sync btn-sm" onclick="initSheet()">⚙ 初始化工作表</button>' +
     '</div>'
   );
+  _syncUserLogDateTo();
+}
+
+// 依開始日設定結束日的可選範圍（開始日～開始日＋30 天，且不超過今天）；
+// 目前的結束日超出範圍時自動改成範圍內最晚的一天
+function _syncUserLogDateTo() {
+  var fromEl = document.getElementById('dateFrom');
+  var toEl   = document.getElementById('dateTo');
+  if (!fromEl || !toEl || !fromEl.value) return;
+  var parts = fromEl.value.split('-');
+  var lastDay = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]) + _USERLOG_MAX_DAYS - 1);
+  var todayStr = _formatDateStr(new Date());
+  var maxStr = _formatDateStr(lastDay);
+  if (maxStr > todayStr) maxStr = todayStr;
+  toEl.min = fromEl.value;
+  toEl.max = maxStr;
+  if (!toEl.value || toEl.value < fromEl.value || toEl.value > maxStr) {
+    toEl.value = maxStr;
+  }
 }
 
 async function filterByDate() {
