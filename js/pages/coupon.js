@@ -34,6 +34,7 @@
 //   否則元素不存在會丟例外、整頁載入失敗（同09-03那類bug）
 // ⚠️ 2026-11-14 第 4e 批：F69 核銷貼標下拉改用 buildTagSelectOptions（已停用的既有設定不會被清掉）；
 //    頁面標題下方顯示系統固定關鍵字（CONFIG.SYSTEM_KEYWORDS）
+// ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ（刪除 toggleCouponInfoTip、_closeCouponInfoTipOnOutsideClick、_couponInfoTipTimer）；工具列改用共用 class；系統固定關鍵字灰字保留
 // ============================================================
 var _couponAll           = [];
 var _couponFiltered      = [];
@@ -52,7 +53,6 @@ var couponPoolEditId          = null;
 var _couponPoolUploadTargetId = null;
 var _couponPoolPushTargetId   = null;
 var _couponPushTargetId       = null; // 2026-09-13新增：一般折扣券推播發券目標
-var _couponInfoTipTimer       = null;
 var _couponShowDisabled     = false;
 var _couponPoolShowDisabled = false;
 var _couponCanUsePool       = false; // 2026-10-04：是否有序號池權限（coupon_serial）
@@ -129,22 +129,21 @@ function _buildCouponShell() {
   var audienceOptions = '<option value="">請選擇受眾</option>' + _audienceListForPool.map(function(a) {
     return '<option value="' + escHtml(a.audience_id) + '">' + escHtml(a.name || a.keyword || a.audience_id) + '（' + (a.count || 0) + '人）</option>';
   }).join('');
-    var infoTipText = _couponCanUsePool
-    ? '一般折扣券適合單純的折扣活動；序號池適合客戶方已經有自己的序號/兌換碼（例如實體贈品兌換碼），' +
-      '透過關鍵字或主動推播依序發放給用戶，不需要另外核銷。'
-    : '一般折扣券適合單純的折扣活動，可設定觸發關鍵字讓用戶自助領取，或從後台推播發券給指定用戶。';
+  // 2026-12-23 5g-5d：原浮動提示改為共用 ⓘ（buildPageHeader）；系統固定關鍵字的常駐灰字保留（決定 63）
+  var infoHtml =
+    '・<b>一般折扣券</b>：好友傳「觸發關鍵字」可自助領取；也可以按「推播發券」發給受眾或指定的 UserID（手動貼上最多 200 筆），已達領取上限的好友不會重複收到。<br>' +
+    '・好友在 LINE 優惠券卡片上按「使用」即完成核銷；可設定核銷成功時自動貼標籤。<br>' +
+    (_couponCanUsePool
+      ? '・<b>序號池</b>：適合已經有自己序號／兌換碼的活動（例如實體贈品兌換碼）。好友傳觸發關鍵字或後台推播時依序發放，已領過的好友不會重複發送，不需要核銷。推播訊息必須包含 {{序號}}。<br>'
+      : '') +
+    '・已發放過的優惠券' + (_couponCanUsePool ? '或序號池活動' : '') + '不能刪除，可以改為停用；停用的項目預設隱藏，按「顯示已停用」查看。';
   var poolTypeOption = _couponCanUsePool ? '<option value="pool">序號池</option>' : '';
   var poolCardHtml = !_couponCanUsePool ? '' :
     '<div class="card" style="margin-top:20px;">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<h3 style="margin:0;">序號池活動</h3>' +
         '<button class="btn btn-primary" onclick="openCreateCouponModal(\'pool\')">+ 新增序號池活動</button>' +
-        '<input type="text" id="couponPoolSearch"' +
-          ' placeholder="搜尋活動名稱..."' +
-          ' oninput="filterCouponPool()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
+        '<input type="text" id="couponPoolSearch" class="toolbar-search" placeholder="搜尋活動名稱..." oninput="filterCouponPool()">' +
         '<button class="btn btn-sync" id="couponPoolToggleDisabledBtn" onclick="toggleCouponPoolShowDisabled()" style="display:none;"></button>' +
       '</div>' +
       '<div id="couponPoolTableWrap"></div>' +
@@ -152,33 +151,19 @@ function _buildCouponShell() {
            'gap:6px;margin-top:16px;flex-wrap:wrap;"></div>' +
     '</div>';
   return '' +
-    '<div style="display:flex;align-items:center;gap:8px;position:relative;">' +
-      '<h2 class="page-title" style="margin:0;">優惠券管理</h2>' +
-      '<button type="button" onclick="toggleCouponInfoTip(event)" title="功能說明" ' +
-        'style="border:none;background:none;color:#06c755;font-size:16px;font-weight:bold;cursor:pointer;line-height:1;padding:0;">ⓘ</button>' + 
-      '<div id="couponInfoTip" style="display:none;position:absolute;top:32px;left:0;z-index:50;' +
-        'background:#fff;border:1px solid #ddd;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12);' +
-        'padding:14px 16px;max-width:320px;font-size:13px;line-height:1.6;color:#444;">' +
-        infoTipText +
-      '</div>' +
-    '</div>' +
-    '<p style="font-size:13px;color:#888;margin:8px 0 16px;line-height:1.6;">' +
+    buildPageHeader('coupon', infoHtml) +
+    '<p style="font-size:13px;color:#888;margin:-8px 0 16px;line-height:1.6;">' +
       'LINE 好友傳「' + escHtml(CONFIG.SYSTEM_KEYWORDS.couponQuery) + '」可查看自己已領取的優惠券；' +
       '核銷由優惠券卡片上的「使用」按鈕自動完成（會送出「' + escHtml(CONFIG.SYSTEM_KEYWORDS.couponUsePrefix) + ' ＋券號」）。' +
       '這兩個是系統固定關鍵字，不能設為優惠券、序號池或其他功能的觸發關鍵字。' +
     '</p>' +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<h3 style="margin:0;">優惠券列表</h3>' +
         '<button class="btn btn-primary" onclick="openCreateCouponModal(\'discount\')">+ 新增優惠券</button>' +
-        '<input type="text" id="couponSearch"' +
-          ' placeholder="搜尋優惠券名稱..."' +
-          ' oninput="filterCoupon()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
+        '<input type="text" id="couponSearch" class="toolbar-search" placeholder="搜尋優惠券名稱..." oninput="filterCoupon()">' +
         '<button class="btn btn-sync" id="couponToggleDisabledBtn" onclick="toggleCouponShowDisabled()" style="display:none;"></button>' +
-        '<span id="couponTotalHint" style="color:#888;font-size:13px;"></span>' +
+        '<span id="couponTotalHint" class="toolbar-count"></span>' +
       '</div>' +
       '<div id="couponTableWrap"></div>' +
       '<div id="couponPager" style="display:flex;justify-content:center;' +
@@ -606,29 +591,7 @@ function _toggleCouponTypeFields() {
   document.getElementById('couponPoolFields').style.display     = isPool ? 'block' : 'none';
   document.getElementById('couponNameLabel').textContent = isPool ? '序號池活動名稱' : '優惠券名稱';
 }
-function toggleCouponInfoTip(evt) {
-  if (evt) evt.stopPropagation();
-  var tip = document.getElementById('couponInfoTip');
-  if (!tip) return;
-  var isShown = tip.style.display === 'block';
-  if (isShown) {
-    tip.style.display = 'none';
-    if (_couponInfoTipTimer) { clearTimeout(_couponInfoTipTimer); _couponInfoTipTimer = null; }
-    return;
-  }
-  tip.style.display = 'block';
-  document.addEventListener('click', _closeCouponInfoTipOnOutsideClick);
-  if (_couponInfoTipTimer) clearTimeout(_couponInfoTipTimer);
-  _couponInfoTipTimer = setTimeout(function() {
-    tip.style.display = 'none';
-    document.removeEventListener('click', _closeCouponInfoTipOnOutsideClick);
-  }, 10000);
-}
-function _closeCouponInfoTipOnOutsideClick() {
-  var tip = document.getElementById('couponInfoTip');
-  if (tip) tip.style.display = 'none';
-  document.removeEventListener('click', _closeCouponInfoTipOnOutsideClick);
-}
+
 function _applyCouponPoolFilter() {
   var keyword = _couponPoolSearch.trim().toLowerCase();
   var base = _couponPoolShowDisabled ? _couponPoolAll : _couponPoolAll.filter(function(row) { return row.status === 'active'; });
