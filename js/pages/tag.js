@@ -58,17 +58,15 @@ function _clampTagPage() {
 
 function _buildTagShell() {
   return '' +
-    '<h2 class="page-title">標籤管理</h2>' +
+    buildPageHeader('tag',
+      '・標籤用來把好友分類。可以在「用戶總覽」手動貼上，也可以設定觸發關鍵字，好友傳送時自動貼上。<br>' +
+      '・連結受眾：儲存時，會把目前有這個標籤的好友加入所選的受眾。取消連結不會把已加入的好友移出受眾。<br>' +
+      '・還有好友使用中的標籤不能刪除；被點數卡或優惠券的「自動貼標」設定使用中的標籤也不能刪除。') +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<button class="btn btn-primary" onclick="openCreateTagModal()">＋ 建立標籤</button>' +
-        '<input type="text" id="tagSearch"' +
-          ' placeholder="搜尋標籤名稱或關鍵字..."' +
-          ' oninput="filterTag()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
-        '<span id="tagTotalHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+        '<input type="text" id="tagSearch" class="toolbar-search" placeholder="搜尋標籤名稱或關鍵字..." oninput="filterTag()">' +
+        '<span id="tagTotalHint" class="toolbar-count"></span>' +
       '</div>' +
       '<div id="tagTableWrap"></div>' +
       '<div id="tagPager" style="display:flex;justify-content:center;' +
