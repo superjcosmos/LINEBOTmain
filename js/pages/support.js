@@ -3,6 +3,7 @@
 // 功能：客戶留言頁（登入後側邊欄）
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml
 // ⚠️ 2026-11-29（健檢 5g-4）：留言記錄讀取失敗時顯示錯誤（原本當成「尚無留言記錄」）；時間改用 formatDateTimeText
+// ⚠️ 2026-12-23（健檢 5g-5d）：標題改用 buildPageHeader＋ⓘ
 
 async function loadSupport() {
   setContent('<div class="loading">載入客服留言...</div>');
@@ -48,7 +49,9 @@ function _buildSupportPage(history, loadError) {
   }
 
   return '' +
-  '<h2 class="page-title">💬 聯絡我們</h2>' +
+  buildPageHeader('support',
+    '・系統使用上有問題或需要協助，可以在這裡留言。<br>' +
+    '・客服回覆後會寄 Email 通知您（寄到下方填寫的 Email），回覆內容也會顯示在「留言記錄」中。') +
 
   '<div class="card" style="margin-bottom:24px">' +
     '<div style="font-weight:600;font-size:15px;margin-bottom:16px">📝 新增留言</div>' +
