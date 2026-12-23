@@ -38,15 +38,16 @@ async function loadReply(preserveView) {
 
 function _buildReplyShell() {
   return '' +
-    '<h2 class="page-title">自動回覆設定</h2>' +
+    buildPageHeader('reply',
+      '・好友傳送「觸發關鍵字」時，自動回覆您設定的文字（目前只能回覆文字）。<br>' +
+      '・只在設定的時段與星期內回覆；狀態為「停用」時不會回覆。<br>' +
+      '・新增時可勾選「同時建立受眾」，好友傳這個關鍵字時也會加入該受眾。<br>' +
+      '・自動回覆可以和標籤、受眾使用相同的關鍵字，好友傳送時會一起觸發。') +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<button class="btn btn-primary" onclick="openReplyCreateModal()">＋ 新增回覆</button>' +
-        '<input type="text" id="replySearch" placeholder="搜尋關鍵字或內容..."' +
-          ' oninput="filterReply()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;padding:8px 12px;' +
-                  'border:1.5px solid #e0e0e0;border-radius:8px;font-size:14px;outline:none;">' +
-        '<span id="replyTotalHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+        '<input type="text" id="replySearch" class="toolbar-search" placeholder="搜尋關鍵字或內容..." oninput="filterReply()">' +
+        '<span id="replyTotalHint" class="toolbar-count"></span>' +
       '</div>' +
       '<div id="replyTableWrap"></div>' +
       '<div id="replyPager" style="display:flex;justify-content:center;gap:6px;margin-top:16px;flex-wrap:wrap;"></div>' +
