@@ -11,6 +11,7 @@
 //      縮圖改背景讀取（silent，不顯示遮罩）
 //   ③ 清單新增「建立時間」欄（RichMenuSettings S 欄；編輯＝重建，時間會更新）
 //   ④ FE-C：載入失敗訊息改用 .empty 樣式
+// ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
 
 var _rmAll           = [];
 var _rmSearchKeyword = '';
