@@ -93,16 +93,15 @@ function _clampUoPage() {
 
 function _buildUoShell() {
   return '' +
-    '<h2 class="page-title">用戶總覽</h2>' +
+    buildPageHeader('useroverview',
+      '・可以用顯示名稱、UID 或標籤搜尋好友。<br>' +
+      '・「＋ 貼標籤」只列出啟用中的標籤；標籤上的 × 可以移除，已停用的標籤也能移除。<br>' +
+      '・備註只有後台看得到，好友看不到。<br>' +
+      '・名稱旁出現「黑名單」，代表這位好友在黑名單中。') +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
-        '<input type="text" id="uoSearch"' +
-          ' placeholder="搜尋顯示名稱、UID或標籤..."' +
-          ' oninput="filterUo()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
-        '<span id="uoTotalHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+      '<div class="toolbar toolbar-row">' +
+        '<input type="text" id="uoSearch" class="toolbar-search" placeholder="搜尋顯示名稱、UID或標籤..." oninput="filterUo()">' +
+        '<span id="uoTotalHint" class="toolbar-count"></span>' +
       '</div>' +
       '<div id="uoTableWrap"></div>' +
       '<div id="uoPager" style="display:flex;justify-content:center;' +
