@@ -1,8 +1,12 @@
 // js/pages/export.js
 // ⚠️ 已套用 CODE_STYLE.md 規範：var 宣告風格、字串用 + 串接、統一 .card/.form-group 樣式
+// ⚠️ 2026-12-23（健檢 5g-5d）：標題改用 buildPageHeader＋ⓘ（取代無 CSS 定義的 .page-header）
 async function loadExport() {
   setContent(
-    '<div class="page-header"><h2>匯出資料</h2></div>' +
+    buildPageHeader('export',
+      '・<b>用戶記錄匯出</b>：選擇日期區間，下載這段期間好友傳給官方帳號的訊息紀錄。<br>' +
+      '・<b>受眾 UID 名單匯出</b>：選擇受眾，下載成員的 UID；選「全部受眾」會匯出所有受眾的成員，同一位好友只列一次。<br>' +
+      '・下載的是 CSV 檔，可以直接用 Excel 開啟，中文會正常顯示。') +
     '<div class="card" style="margin-bottom:20px;">' +
       '<div style="font-weight:600;font-size:15px;margin-bottom:12px">用戶記錄匯出</div>' +
       '<div class="form-group" style="display:flex;gap:12px;">' +
