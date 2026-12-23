@@ -20,6 +20,7 @@
 //    - 移除標籤改用完整清單 _uoTagAll 找 tag_id（原本只找啟用中標籤，已停用的標籤移除不掉；
 //      後端 removeUserTag 不檢查標籤狀態）。貼標籤視窗仍只列啟用中標籤（_uoTagList）
 //    - 「最後互動」改用 formatDateTimeText
+// ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
 // ============================================================
 var _uoAll      = [];
 var _uoFiltered = [];
