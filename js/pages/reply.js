@@ -2,6 +2,7 @@
 // js/pages/reply.js
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml / confirmAndRun / renderPager
 // ⚠️ 2026-11-22 第 5g-3 批：啟用／停用按鈕（toggleReplyStatus）、狀態改用 _statusBadge、操作後保留搜尋與頁碼
+// ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
 // ============================================================
 
 var _replyAll      = [];
