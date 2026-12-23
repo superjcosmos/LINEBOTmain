@@ -6,6 +6,7 @@
 //    時間改用 formatDateTimeText
 // ⚠️ 2026-12-16（健檢 5g-5c）：標題列改 buildPageHeader＋ⓘ；「N 則待回覆」從標題移到工具列；
 //    篩選按鈕改用 pages.css .sup-filter-btn（選中狀態以 class 切換）；「送出回覆」改 btn btn-primary
+// ⚠️ 2026-12-23（健檢 5g-5d）F83：刪除重複的 _updateSupportBadge，統一使用 router/sidebar.js 的版本
 
 var _supportAll      = [];
 var _supportFiltered = [];
@@ -130,13 +131,4 @@ async function replySupportMsg(ticketId) {
   }
 }
 
-function _updateSupportBadge(count) {
-  var badge = document.getElementById('supportNavBadge');
-  if (!badge) return;
-  if (count > 0) {
-    badge.textContent = count;
-    badge.style.display = 'inline-flex';
-  } else {
-    badge.style.display = 'none';
-  }
-}
+
