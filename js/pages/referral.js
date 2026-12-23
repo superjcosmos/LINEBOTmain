@@ -5,6 +5,7 @@
 // ⚠️ 2026-11-14 第 4e 批：顯示系統固定關鍵字（CONFIG.SYSTEM_KEYWORDS）；F70 已有人取得推薦碼時前綴欄唯讀並說明原因
 // ⚠️ 2026-11-29（健檢 5g-4）FE-C：排行榜、推薦碼清單讀取失敗時顯示錯誤（原本當成尚無資料）；
 //    設定讀取失敗時不再顯示「尚未設定推薦獎勵」與編輯按鈕，也擋住開啟設定視窗（比照 F73：讀取失敗就不能存，避免蓋掉原設定）
+// ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；指令與格式的常駐灰字保留（決定 63）
 
 var _referralAll      = [];
 var _referralFiltered = [];
@@ -117,9 +118,12 @@ function _buildReferralPage(stats, ranking, settings, rankError) {
   }
 
   return '' +
-  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">' +
-    '<h2 class="page-title" style="margin-bottom:0">推薦碼管理</h2>' +
-  '</div>' +
+  buildPageHeader('referral',
+    '・好友傳下方灰字裡的系統指令，可以取得自己的推薦碼；朋友傳這組推薦碼即完成推薦：推薦人獲得設定的點數，被推薦人收到設定的訊息。<br>' +
+    '・每位好友只能使用推薦碼一次（不限新加入的好友）。<br>' +
+    '・尚未設定推薦獎勵時，好友傳推薦碼不會有任何回應。<br>' +
+    '・第一位好友取得推薦碼後，前綴就不能再修改（修改會讓已發出的推薦碼全部失效）。<br>' +
+    '・「用戶推薦碼查詢」最多顯示 200 位。') +
 
   settingsDisplay +
 
