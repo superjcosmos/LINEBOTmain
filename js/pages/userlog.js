@@ -7,8 +7,7 @@
 //    按鈕改名「回到最新20筆」；工具列新增「目前顯示：…」提示（_setUserLogHint），
 //    日期查詢時顯示區間與天數（J 12-16 決定；不提供「顯示全部」，避免讀整張 UserLog）
 //    日期查詢區間最多 31 天（_USERLOG_MAX_DAYS），超過時提示且不送出；查詢鈕旁顯示此限制（J 12-17 決定）
-//    改開始日時自動調整結束日（_syncUserLogDateTo）：結束日仍在有效範圍就保留，否則改成「開始日＋30 天」
-//    （不超過今天）；結束日的日曆只能選有效範圍（J 12-17 要求）
+//    改開始日時，結束日一律設為「開始日＋30 天」（不超過今天）（_syncUserLogDateTo）；結束日的日曆只能選有效範圍（J 12-17 要求）
 
 var _USERLOG_MAX_DAYS = 31;
 
@@ -55,7 +54,7 @@ async function loadUserLog() {
 }
 
 // 依開始日設定結束日的可選範圍（開始日～開始日＋30 天，且不超過今天）；
-// 目前的結束日超出範圍時自動改成範圍內最晚的一天
+// 結束日一律設為範圍內最晚的一天
 function _syncUserLogDateTo() {
   var fromEl = document.getElementById('dateFrom');
   var toEl   = document.getElementById('dateTo');
