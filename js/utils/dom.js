@@ -6,6 +6,7 @@
 // ⚠️ 2026-11-14 第 4e 批 F69：新增 buildTagSelectOptions（貼標下拉保留已停用的既有設定）
 // ⚠️ 2026-11-22 第 5g-2 批 F71：新增 _statusBadge（自 lottery.js、coupon.js 搬入）
 // ⚠️ 2026-11-30 第 5g-5a 批：新增 buildPageHeader／togglePageInfo（各頁標題列與 ⓘ 說明共用）
+// ⚠️ 2026-12-23 第 5g-5d 批：openModal 打開時捲回頂端（全站 Modal 適用）
 
 function setContent(idOrHtml, html) {
   // 支援雙參數 setContent('elementId', html)
@@ -63,7 +64,12 @@ async function confirmAndRun(message, actionFn) {
 // ── Modal 開關：統一用 display 切換，所有 Modal 預先寫在頁面骨架 HTML 裡 ──
 function openModal(modalId) {
   var m = document.getElementById(modalId);
-  if (m) m.style.display = 'flex';
+  if (!m) return;
+  m.style.display = 'flex';
+  // 2026-12-23：骨架預建的 Modal 關閉時只是隱藏，會記住上次捲動位置；打開時一律從頂端開始
+  m.scrollTop = 0;
+  var box = m.querySelector('.modal');
+  if (box) box.scrollTop = 0;
 }
 
 function closeModal(modalId) {
