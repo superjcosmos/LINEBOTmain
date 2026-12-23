@@ -10,6 +10,7 @@
 //    發信範本可帶入此網址供客戶貼到 LINE Developers Console 的 Webhook 設定
 // ⚠️ 2026-08-09 修正：adminEditModal、sendEmailModal 補上 .modal-scrollable class，
 //    避免內容超出視窗高度時無法捲動（CODE_STYLE.md 共用 Modal 樣式規範）
+// ⚠️ 2026-12-23（健檢 5g-5d）：標題改用 buildPageHeader＋ⓘ；分頁按鈕移到標題下方
 
 var _adminClients    = [];
 var _referralProgramClients = [];
@@ -66,16 +67,18 @@ function _buildAdminPage(stats) {
   }).join('　|　') || '-';
 
   return '' +
-  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">' +
-    '<h2 class="page-title" style="margin-bottom:0">🛡️ 系統管理後台</h2>' +
-    '<div style="display:flex;gap:8px">' +
-      '<button id="tabClients"  onclick="switchAdminTab(\'clients\')"  ' +
-        'style="padding:8px 18px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;background:#1a1a2e;color:#fff">客戶管理</button>' +
-      '<button id="tabReferral" onclick="switchAdminTab(\'referral\')" ' +
-        'style="padding:8px 18px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;font-size:13px;font-weight:600;background:#fff;color:#444">推薦計畫</button>' +
-      '<button id="tabSettings" onclick="switchAdminTab(\'settings\')" ' +
-        'style="padding:8px 18px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;font-size:13px;font-weight:600;background:#fff;color:#444">系統設定</button>' +
-    '</div>' +
+  buildPageHeader('admin',
+    '・<b>客戶管理</b>：點客戶那一列開啟詳情，可以修改方案、到期日、狀態，也可以切換視角、初始化 Sheet、發送通知信。<br>' +
+    '・這裡的到期日是實際到期日；客戶畫面顯示的「服務至」是到期日的前一天。<br>' +
+    '・<b>推薦計畫</b>：人工確認推薦成功後，在這裡新增紀錄並給點數。<br>' +
+    '・<b>系統設定</b>：手動修改 Master Sheet 的 Plans 分頁後，按「清除方案快取」讓客戶立即生效。') +
+  '<div style="display:flex;gap:8px;margin-bottom:20px">' +
+    '<button id="tabClients"  onclick="switchAdminTab(\'clients\')"  ' +
+      'style="padding:8px 18px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;background:#1a1a2e;color:#fff">客戶管理</button>' +
+    '<button id="tabReferral" onclick="switchAdminTab(\'referral\')" ' +
+      'style="padding:8px 18px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;font-size:13px;font-weight:600;background:#fff;color:#444">推薦計畫</button>' +
+    '<button id="tabSettings" onclick="switchAdminTab(\'settings\')" ' +
+      'style="padding:8px 18px;border-radius:8px;border:1.5px solid #e0e0e0;cursor:pointer;font-size:13px;font-weight:600;background:#fff;color:#444">系統設定</button>' +
   '</div>' +
 
   '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px">' +
