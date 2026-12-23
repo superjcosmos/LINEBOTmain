@@ -443,7 +443,7 @@ function gotoCouponPage(page) {
 function openCreateCouponModal(defaultType) {
   couponEditId = null;
   couponPoolEditId = null;
-  document.getElementById('couponModalTitle').textContent = defaultType === 'pool' ? '建立序號池活動' : '建立優惠券';
+  document.getElementById('couponModalTitle').textContent = defaultType === 'pool' ? '新增序號池活動' : '新增優惠券';
   document.getElementById('couponSaveBtn').textContent     = '建立';
   document.getElementById('couponType').value              = defaultType || 'discount';
   document.getElementById('couponType').disabled            = false;
