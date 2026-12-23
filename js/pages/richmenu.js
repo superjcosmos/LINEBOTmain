@@ -40,17 +40,16 @@ async function loadRichMenu(preserveView) {
 
 function _buildRichMenuShell() {
   return '' +
-    '<h2 class="page-title">圖文選單</h2>' +
+    buildPageHeader('richmenu',
+      '・建立選單後，要按「上傳圖片」才能使用；<b>編輯選單後也要重新上傳圖片</b>。<br>' +
+      '・「設為預設」後，所有好友都會看到這個選單；受眾可以在「受眾管理」另外指定選單。<br>' +
+      '・按鈕動作可選「傳送文字」或「開啟網址」，網址要填完整（https:// 開頭），否則 LINE 會拒絕建立。<br>' +
+      '・受眾正在使用的選單不能刪除。') +
     '<div class="card">' +
-      '<div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+      '<div class="toolbar toolbar-row">' +
         '<button class="btn btn-primary" onclick="openRmCreateModal()">＋ 建立圖文選單</button>' +
-        '<input type="text" id="rmSearch"' +
-          ' placeholder="搜尋名稱或選單欄文字..."' +
-          ' oninput="filterRichMenu()"' +
-          ' style="flex:1;min-width:180px;max-width:320px;' +
-                  'padding:8px 12px;border:1.5px solid #e0e0e0;' +
-                  'border-radius:8px;font-size:14px;outline:none;">' +
-        '<span id="rmTotalHint" style="color:#888;font-size:13px;white-space:nowrap;"></span>' +
+        '<input type="text" id="rmSearch" class="toolbar-search" placeholder="搜尋名稱或選單欄文字..." oninput="filterRichMenu()">' +
+        '<span id="rmTotalHint" class="toolbar-count"></span>' +
       '</div>' +
       '<table>' +
         '<thead><tr>' +
