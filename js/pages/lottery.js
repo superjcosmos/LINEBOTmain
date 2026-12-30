@@ -36,9 +36,14 @@
 //      （toggleLotteryInfoTip、_closeLotteryInfoTipOnOutsideClick、_lotteryInfoTipTimer）
 //   ⑤ 工具列改用 .toolbar-row／.toolbar-search
 //   ⑥ 刪除未使用的全域 lotteryLogData
+// ⚠️ 2026-12-30 API 寫入安全（第 2 批，需與 LotteryService.gs 一起更新）：
+//   ① 編輯、啟用停用、刪除都多傳活動名稱，後端用名稱核對，不再只憑列號（W16、W17）
+//   ② 啟用／停用只送狀態（status_only），不再整筆送回，也不必先重新讀取清單（W25）
+//   ③ 開獎後有人通知失敗時顯示提示（原本後端有回傳，畫面沒有顯示）
 var lotteryList = [];
 var _lotteryShowDisabled = false;
 var _lotterySearchKeyword = '';
+var _lotteryEditName = '';      // 編輯中活動的原始名稱（後端用來核對是不是同一個活動）
 var _lotteryAudienceList = [];  // getAudienceList 結果（含已刪除）；載入失敗時為 null
 
 async function loadLottery() {
@@ -233,17 +238,9 @@ function toggleLotteryShowDisabled() {
 }
 
 // ── 啟用/停用切換 ──
-// ⚠️ 切換前先重新呼叫 getLotteryList 取得當下最新資料，避免瀏覽器手上過時的
-// lotteryList 蓋掉這期間發生的即時變動（例如 D 型 remain_points 持續遞減）
+// 2026-12-30 W25：只送狀態，後端只寫狀態欄，不會用畫面上的舊資料蓋掉其他設定
 async function toggleLotteryStatus(rowIndex) {
-  var freshRes = await apiCall({ action: 'getLotteryList' });
-  if (!freshRes.success) {
-    showToast(freshRes.message || '讀取活動資料失敗，請稍後再試', 'error');
-    return;
-  }
-  var freshList = (freshRes.data && freshRes.data.list) ? freshRes.data.list : [];
-  var matches = freshList.filter(function(a) { return a.row_index === rowIndex; });
-  var activity = matches[0];
+  var activity = lotteryList.filter(function(a) { return a.row_index === rowIndex; })[0];
   if (!activity) {
     showToast('找不到此活動資料，請重新整理頁面再試一次', 'error');
     return;
@@ -253,26 +250,13 @@ async function toggleLotteryStatus(rowIndex) {
     ? '確定要停用活動「' + activity.activity_name + '」？停用後使用者輸入關鍵字將不會有任何回應。'
     : '確定要重新啟用活動「' + activity.activity_name + '」？';
   await confirmAndRun(confirmMsg, async function() {
-    var params = {
+    var res = await apiCall({
       action:        'saveLottery',
       row_index:     rowIndex,
-      activity_name: activity.activity_name,
-      type:          activity.type,
-      keyword:       activity.keyword,
-      start_time:    activity.start_time,
-      end_time:      activity.end_time,
-      limit:         activity.limit,
-      status:        newStatus,
-      prize_pool:    activity.prize_pool,
-      prize_name:    activity.prize_name,
-      total_points:  activity.total_points,
-      min_points:    activity.min_points,
-      max_points:    activity.max_points,
-      remain_points: activity.remain_points,
-      max_per_user:  activity.max_per_user,
-      linked_audience_id: activity.linked_audience_id
-    };
-    var res = await apiCall(params);
+      original_name: activity.activity_name,
+      status_only:   true,
+      status:        newStatus
+    });
     if (res.success) {
       showToast(newStatus === 'disabled' ? '已停用' : '已啟用');
       loadLottery();
@@ -341,6 +325,7 @@ function openLotteryEditModal(rowIndex) {
     showToast('找不到此活動資料，請重新整理頁面再試一次', 'error');
     return;
   }
+  _lotteryEditName = activity.activity_name;
   setContent('lotteryEditBody', '' +
     '<h3>編輯抽獎活動</h3>' +
     '<div class="form-group">' +
@@ -535,7 +520,10 @@ async function submitLottery(rowIndex) {
     params.max_points    = maxPoints;
     params.remain_points = remainEl ? Number(remainEl.value) : totalPoints;
   }
-  if (rowIndex) params.row_index = rowIndex;
+  if (rowIndex) {
+    params.row_index     = rowIndex;
+    params.original_name = _lotteryEditName;
+  }
   if (!params.activity_name || !params.keyword) { showToast('請填寫必要欄位', 'error'); return; }
   var res = await apiCall(params);
   if (res.success) {
@@ -610,7 +598,8 @@ async function executeDraw(activityName) {
   if (res.success) {
     var winners = res.data.winners;
     var names = winners.map(function(w) { return w.display_name; }).join('、');
-    showToast('開獎完成！得獎者：' + names);
+    if (res.data.notify_failed > 0) showToast(res.data.message, 'error');
+    else showToast('開獎完成！得獎者：' + names);
     closeLotteryModal();
     loadLottery();
   } else {
@@ -620,7 +609,7 @@ async function executeDraw(activityName) {
 
 async function deleteLotteryActivity(rowIndex, activityName) {
   await confirmAndRun('確定刪除活動「' + activityName + '」？', async function() {
-    var res = await apiCall({ action: 'deleteLottery', row_index: rowIndex });
+    var res = await apiCall({ action: 'deleteLottery', row_index: rowIndex, activity_name: activityName });
     if (res.success) {
       showToast('已刪除');
       loadLottery();
