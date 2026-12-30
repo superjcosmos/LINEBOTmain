@@ -21,13 +21,16 @@
 //      後端 removeUserTag 不檢查標籤狀態）。貼標籤視窗仍只列啟用中標籤（_uoTagList）
 //    - 「最後互動」改用 formatDateTimeText
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
+// ⚠️ 2026-12-30 API 寫入安全第 3 批：
+//    - 標籤改用後端回傳的 tag_items（tag_id＋目前名稱），移除時直接送 tag_id（原本用名稱反查，標籤改名後移不掉）；
+//      刪除不再需要的 _uoTagAll
+//    - 貼標籤成功但加入受眾失敗時顯示原因
 // ============================================================
 var _uoAll      = [];
 var _uoFiltered = [];
 var _uoPage     = 1;
 var _uoPageSize = 20;
 var _uoTagList  = [];      // 啟用中標籤（貼標籤視窗用）
-var _uoTagAll   = [];      // 全部標籤含停用（移除標籤時以名稱找 ID 用）
 var _uoTagLoadError = '';  // 標籤清單讀取失敗訊息；空字串代表成功
 var _uoSearchKeyword = '';
 var _uoCurrentUserId = null;
@@ -48,15 +51,12 @@ async function loadUserOverview(preserveView) {
   }
   if (tagResult.success) {
     _uoTagLoadError = '';
-    _uoTagAll = tagResult.data || [];
+    _uoTagList = (tagResult.data || []).filter(function(t) { return t.status === 'active'; });
   } else {
     _uoTagLoadError = tagResult.message || '標籤清單載入失敗';
-    _uoTagAll = [];
+    _uoTagList = [];
     showToast('標籤清單載入失敗：' + _uoTagLoadError, 'error');
   }
-  _uoTagList = _uoTagAll.filter(function(t) {
-    return t.status === 'active';
-  });
   _uoAll = userResult.data || [];
   if (!preserveView) {
     _uoSearchKeyword = '';
@@ -165,13 +165,15 @@ function _renderUoTable() {
   var end   = Math.min(start + _uoPageSize, total);
   var page  = _uoFiltered.slice(start, end);
   var rows = page.map(function(row) {
-    var tagChips = (row.tags || []).filter(Boolean).map(function(t) {
-      var tagStr = String(t);
+    var tagChips = (row.tag_items || []).map(function(t) {
+      var tagStr = String(t.tag_name);
       return '<span class="tag-chip" style="display:inline-block;background:#eef7f0;' +
         'color:#06C755;border-radius:12px;padding:2px 10px;margin:2px 4px 2px 0;font-size:12px;">' +
         escHtml(tagStr) +
-        ' <a href="javascript:void(0)" onclick="doRemoveUserTag(\'' + escJsStr(row.user_id) + '\',\'' + escJsStr(tagStr) + '\')" ' +
-          'style="color:#e74c3c;text-decoration:none;margin-left:4px;">×</a>' +
+        (t.tag_id
+          ? ' <a href="javascript:void(0)" onclick="doRemoveUserTag(\'' + escJsStr(row.user_id) + '\',\'' + escJsStr(t.tag_id) + '\',\'' + escJsStr(tagStr) + '\')" ' +
+            'style="color:#e74c3c;text-decoration:none;margin-left:4px;">×</a>'
+          : '') +
         '</span>';
     }).join('');
     var noteDisplay = row.note
@@ -280,21 +282,15 @@ async function doAddUserTag() {
   });
   if (result.success) {
     closeUoAddTagModal();
-    showToast('貼標籤成功', 'success');
+    var warning = (result.data && result.data.warning) || '';
+    showToast(((result.data && result.data.message) || '貼標籤成功') + (warning ? '，但' + warning : ''), warning ? 'error' : 'success');
     loadUserOverview(true);
   } else {
     showToast(result.message, 'error');
   }
 }
 
-function doRemoveUserTag(userId, tagName) {
-  // ⚠️ 移除用的是 tag_id，但畫面上顯示/可點擊的是 tag_name（後端 removeUserTag 只接受 tag_id），
-  //    這裡先用名稱反查對應的 tag_id 再送出。
-  //    2026-11-29：改查 _uoTagAll（含停用標籤），已停用的標籤也能移除
-  if (_uoTagLoadError) { showToast('標籤清單載入失敗，請重新整理頁面後再試', 'error'); return; }
-  var tag = _uoTagAll.find(function(t) { return String(t.tag_name) === tagName; });
-  var tagId = tag ? tag.tag_id : '';
-  if (!tagId) { showToast('找不到對應的標籤ID，請重新整理頁面', 'error'); return; }
+function doRemoveUserTag(userId, tagId, tagName) {
   confirmAndRun('確定要移除「' + tagName + '」這個標籤嗎？', async function() {
     var result = await apiCall({ action: 'removeUserTag', user_id: userId, tag_id: tagId });
     if (result.success) {
