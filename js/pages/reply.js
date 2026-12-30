@@ -3,6 +3,10 @@
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml / confirmAndRun / renderPager
 // ⚠️ 2026-11-22 第 5g-3 批：啟用／停用按鈕（toggleReplyStatus）、狀態改用 _statusBadge、操作後保留搜尋與頁碼
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
+// ⚠️ 2026-12-30 API 寫入安全第 3 批（F11）：
+//   - 編輯、刪除、停用都送出 original（畫面上那一列的完整內容）給後端核對，需與 ReplyService.gs 同時更新
+//   - 儲存、刪除後保留搜尋與頁碼；星期一天都沒勾時提示（原本會靜靜存成每天）
+//   - 受眾建立失敗時以錯誤色顯示原因
 // ============================================================
 
 var _replyAll      = [];
@@ -10,6 +14,7 @@ var _replyFiltered = [];
 var _replyPage     = 1;
 var _replyPageSize = 20;
 var _replyEditIndex = null;
+var _replyEditOriginal = null;  // 編輯視窗打開時該列的原始內容，儲存時送給後端核對
 var _replySearchKeyword = '';  // 2026-11-22：操作後重新整理時保留搜尋字
 
 async function loadReply(preserveView) {
@@ -177,8 +182,8 @@ function _renderReplyTable() {
     var isActive  = r.status === '啟用';
     // 決定 44：啟用／停用快速切換
     var toggleBtn = isActive
-      ? '<button class="btn btn-disable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">停用</button>'
-      : '<button class="btn btn-enable" onclick="doToggleReplyStatus(' + r.index + ',\'' + escJsStr(r.keyword) + '\')">啟用</button>';
+      ? '<button class="btn btn-disable" onclick="doToggleReplyStatus(' + r.index + ')">停用</button>'
+      : '<button class="btn btn-enable" onclick="doToggleReplyStatus(' + r.index + ')">啟用</button>';
     return '<tr>' +
       '<td>' + escHtml(r.keyword) + '</td>' +
       '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
@@ -205,9 +210,13 @@ function _renderReplyTable() {
     '</table>';
 }
 
-// 決定 44：啟用／停用快速切換。後端以列號定位並比對關鍵字，資料有變動時會擋下並請使用者重新整理
-async function doToggleReplyStatus(index, keyword) {
-  var res = await apiCall({ action: 'toggleReplyStatus', index: index, keyword: keyword });
+function _findReplyItem(index) {
+  return _replyAll.find(function(item) { return item.index === index; }) || null;
+}
+
+// 決定 44：啟用／停用快速切換。後端會核對整列內容，資料有變動時擋下並請使用者重新整理
+async function doToggleReplyStatus(index) {
+  var res = await apiCall({ action: 'toggleReplyStatus', index: index, original: _findReplyItem(index) });
   if (res.success) {
     showToast((res.data && res.data.message) || '狀態已更新', 'success');
     loadReply(true);
@@ -230,6 +239,7 @@ function gotoReplyPage(page) {
 
 function openReplyCreateModal() {
   _replyEditIndex = null;
+  _replyEditOriginal = null;
   document.getElementById('replyModalTitle').textContent = '新增回覆';
   document.getElementById('replySaveBtn').textContent    = '新增';
   document.getElementById('replyKeyword').value   = '';
@@ -246,10 +256,11 @@ function openReplyCreateModal() {
 }
 
 function editReply(index) {
-  var r = _replyAll.find(function(item) { return item.index === index; });
+  var r = _findReplyItem(index);
   if (!r) { showToast('找不到資料', 'error'); return; }
 
   _replyEditIndex = r.index;
+  _replyEditOriginal = r;
   document.getElementById('replyModalTitle').textContent = '編輯回覆';
   document.getElementById('replySaveBtn').textContent    = '儲存';
   document.getElementById('replyKeyword').value   = r.keyword || '';
@@ -270,6 +281,7 @@ function editReply(index) {
 function closeReplyModal() {
   closeModal('replyModal');
   _replyEditIndex = null;
+  _replyEditOriginal = null;
 }
 
 async function saveReply() {
@@ -287,10 +299,11 @@ async function saveReply() {
   document.querySelectorAll('.replyWeek:checked').forEach(function(cb) {
     weekVals.push(cb.value);
   });
-  var week = weekVals.join(',') || '1,2,3,4,5,6,0';
+  var week = weekVals.join(',');
 
   if (!keyword) { showToast('請填入關鍵字', 'error'); return; }
   if (!content) { showToast('請填入回覆內容', 'error'); return; }
+  if (!week)    { showToast('請至少勾選一天', 'error'); return; }
 
   var params = {
     action:     'saveReply',
@@ -305,6 +318,7 @@ async function saveReply() {
 
   if (_replyEditIndex !== null) {
     params.row_index = _replyEditIndex;
+    params.original  = _replyEditOriginal;
   } else {
     params.create_audience = createAud;
     params.audience_name   = audName;
@@ -314,16 +328,17 @@ async function saveReply() {
   if (!res.success) { showToast(res.message || '儲存失敗', 'error'); return; }
 
   closeReplyModal();
-  showToast(res.data && res.data.message ? res.data.message : '儲存成功', 'success');
-  loadReply();
+  var warning = (res.data && res.data.warning) || '';
+  showToast(((res.data && res.data.message) || '儲存成功') + (warning ? '，但' + warning : ''), warning ? 'error' : 'success');
+  loadReply(true);
 }
 
 async function deleteReply(index) {
   await confirmAndRun('確定要刪除這筆回覆嗎？', async function() {
-    var res = await apiCall({ action: 'deleteReply', index: index });
+    var res = await apiCall({ action: 'deleteReply', index: index, original: _findReplyItem(index) });
     if (res.success) {
       showToast('已刪除', 'success');
-      loadReply();
+      loadReply(true);
     } else {
       showToast(res.message || '刪除失敗', 'error');
     }
