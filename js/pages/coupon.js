@@ -35,6 +35,8 @@
 // ⚠️ 2026-11-14 第 4e 批：F69 核銷貼標下拉改用 buildTagSelectOptions（已停用的既有設定不會被清掉）；
 //    頁面標題下方顯示系統固定關鍵字（CONFIG.SYSTEM_KEYWORDS）
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ（刪除 toggleCouponInfoTip、_closeCouponInfoTipOnOutsideClick、_couponInfoTipTimer）；工具列改用共用 class；系統固定關鍵字灰字保留
+// ⚠️ 2026-12-30 API 寫入安全（第 1 批）：序號池新增「發放方式」（關鍵字領取／後台推播，二選一），
+//    以有沒有觸發關鍵字判斷；關鍵字領取的活動推播按鈕鎖住；推播中途停止時以紅色提示顯示進度
 // ============================================================
 var _couponAll           = [];
 var _couponFiltered      = [];
@@ -119,11 +121,13 @@ function _applyCouponFilter() {
     return (row.name || '').toLowerCase().includes(keyword);
   });
 }
+
 function _clampCouponPage() {
   var totalPages = Math.max(1, Math.ceil(_couponFiltered.length / _couponPageSize));
   if (_couponPage > totalPages) _couponPage = totalPages;
   if (_couponPage < 1) _couponPage = 1;
 }
+
 function _buildCouponShell() {
   var tagOptions = buildTagSelectOptions(_couponTagList, ''); // F69
   var audienceOptions = '<option value="">請選擇受眾</option>' + _audienceListForPool.map(function(a) {
@@ -131,10 +135,10 @@ function _buildCouponShell() {
   }).join('');
   // 2026-12-23 5g-5d：原浮動提示改為共用 ⓘ（buildPageHeader）；系統固定關鍵字的常駐灰字保留（決定 63）
   var infoHtml =
-    '・<b>一般折扣券</b>：好友傳「觸發關鍵字」可自助領取；也可以按「推播發券」發給受眾或指定的 UserID（手動貼上最多 200 筆），已達領取上限的好友不會重複收到。<br>' +
+    '・<b>一般折扣券</b>：好友傳「觸發關鍵字」可自助領取；也可以按「推播發券」發給受眾或指定的 UserID，同一張券每人最多推播 1 張；每次最多發送 200 人，超過時再按一次會接著發。<br>' +
     '・好友在 LINE 優惠券卡片上按「使用」即完成核銷；可設定核銷成功時自動貼標籤。<br>' +
     (_couponCanUsePool
-      ? '・<b>序號池</b>：適合已經有自己序號／兌換碼的活動（例如實體贈品兌換碼）。好友傳觸發關鍵字或後台推播時依序發放，已領過的好友不會重複發送，不需要核銷。推播訊息必須包含 {{序號}}。<br>'
+      ? '・<b>序號池</b>：適合已經有自己序號／兌換碼的活動（例如實體贈品兌換碼）。依序發放，已領過的好友不會重複發送，不需要核銷。每個活動只能選一種發放方式：<b>關鍵字領取</b>（好友傳關鍵字自己領）或<b>後台推播</b>（由您發給受眾或指定的 UserID，訊息必須包含 {{序號}}）；兩種都要用時，請建立兩個活動並分開上傳序號。<br>'
       : '') +
     '・已發放過的優惠券' + (_couponCanUsePool ? '或序號池活動' : '') + '不能刪除，可以改為停用；停用的項目預設隱藏，按「顯示已停用」查看。';
   var poolTypeOption = _couponCanUsePool ? '<option value="pool">序號池</option>' : '';
@@ -231,6 +235,13 @@ function _buildCouponShell() {
         '</div>' +
         '<div id="couponPoolFields" style="display:none;">' +
           '<div class="form-group">' +
+            '<label>發放方式</label>' +
+            '<select id="couponPoolIssueMode" onchange="_toggleCouponPoolIssueMode()">' +
+              '<option value="keyword">關鍵字領取（好友傳關鍵字自己領）</option>' +
+              '<option value="push">後台推播（由您發送給好友）</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="form-group" id="couponPoolKeywordGroup">' +
             '<label>觸發關鍵字</label>' +
             '<input type="text" id="couponPoolKeyword" placeholder="例如：兌換好禮">' +
           '</div>' +
@@ -328,7 +339,7 @@ function _buildCouponShell() {
           '<select id="couponPushAudience">' + audienceOptions + '</select>' +
         '</div>' +
         '<div class="form-group" id="couponPushManualGroup" style="display:none;">' +
-          '<label>UserID 清單（每行一組，最多200筆）</label>' +
+          '<label>UserID 清單（每行一組）</label>' +
           '<textarea id="couponPushManualUids" rows="8" placeholder="一行一組 UserID"></textarea>' +
         '</div>' +
         '<div class="modal-footer">' +
@@ -338,11 +349,13 @@ function _buildCouponShell() {
       '</div>' +
     '</div>';
 }
+
 function _updateDiscountValueLabel() {
   var type = document.getElementById('couponDiscountType').value;
   document.getElementById('couponDiscountValueLabel').textContent =
     type === 'percentage' ? '折扣百分比（例如：90 代表打9折的折抵10%）' : '折抵金額';
 }
+
 function filterCoupon() {
   _couponSearchKeyword = document.getElementById('couponSearch').value || '';
   _applyCouponFilter();
@@ -430,9 +443,11 @@ async function doToggleCouponStatus(couponId) {
     showToast(result.message, 'error');
   }
 }
+
 function _renderCouponPager() {
   renderPager('couponPager', _couponFiltered.length, _couponPage, _couponPageSize, gotoCouponPage);
 }
+
 function gotoCouponPage(page) {
   var totalPages = Math.ceil(_couponFiltered.length / _couponPageSize);
   if (page < 1 || page > totalPages) return;
@@ -440,6 +455,7 @@ function gotoCouponPage(page) {
   _renderCouponTable();
   _renderCouponPager();
 }
+
 function openCreateCouponModal(defaultType) {
   couponEditId = null;
   couponPoolEditId = null;
@@ -457,6 +473,7 @@ function openCreateCouponModal(defaultType) {
   document.getElementById('couponPerUserLimit').value    = '1';
   document.getElementById('couponTriggerKeyword').value  = '';
   document.getElementById('couponRedeemTag').innerHTML   = buildTagSelectOptions(_couponTagList, ''); // F69
+  document.getElementById('couponPoolIssueMode').value   = 'keyword';
   document.getElementById('couponPoolKeyword').value     = '';
   document.getElementById('couponPoolValidFrom').value   = '';
   document.getElementById('couponPoolValidUntil').value  = '';
@@ -468,6 +485,7 @@ function openCreateCouponModal(defaultType) {
   _toggleCouponTypeFields();
   openModal('couponModal');
 }
+
 function closeCreateCouponModal() {
   closeModal('couponModal');
   couponEditId = null;
@@ -475,6 +493,7 @@ function closeCreateCouponModal() {
   document.getElementById('couponType').disabled = false;
   document.getElementById('couponPoolCodesGroup').style.display = '';
 }
+
 function editCoupon(couponId, rowJson) {
   var row = JSON.parse(decodeURIComponent(rowJson));
   couponEditId = couponId;
@@ -498,6 +517,7 @@ function editCoupon(couponId, rowJson) {
   _toggleCouponTypeFields();
   openModal('couponModal');
 }
+
 async function saveCouponItem() {
   var type = document.getElementById('couponType').value;
   if (type === 'pool') {
@@ -506,6 +526,7 @@ async function saveCouponItem() {
     await _saveDiscountCouponItem();
   }
 }
+
 async function _saveDiscountCouponItem() {
   var name           = document.getElementById('couponName').value.trim();
   var description    = document.getElementById('couponDescription').value.trim();
@@ -544,16 +565,18 @@ async function _saveDiscountCouponItem() {
     showToast(result.message, 'error');
   }
 }
+
 async function _saveCouponPoolItem() {
   var name       = document.getElementById('couponName').value.trim();
-  var keyword    = document.getElementById('couponPoolKeyword').value.trim();
+  var isPush     = document.getElementById('couponPoolIssueMode').value === 'push';
+  var keyword    = isPush ? '' : document.getElementById('couponPoolKeyword').value.trim();
   var validFrom  = document.getElementById('couponPoolValidFrom').value;
   var validUntil = document.getElementById('couponPoolValidUntil').value;
   var issueLimit = document.getElementById('couponPoolIssueLimit').value;
   var codes      = document.getElementById('couponPoolCodes').value;
   var status     = document.getElementById('couponStatus').value;
   if (!name)    { showToast('請填入活動名稱', 'error'); return; }
-  if (!keyword) { showToast('請填入觸發關鍵字', 'error'); return; }
+  if (!isPush && !keyword) { showToast('請填入觸發關鍵字', 'error'); return; }
   var result = await apiCall({
     action:           'saveCouponPoolActivity',
     pool_id:          couponPoolEditId || '',
@@ -567,12 +590,13 @@ async function _saveCouponPoolItem() {
   });
   if (result.success) {
     closeCreateCouponModal();
-    showToast((result.data && result.data.message) || '儲存成功', 'success');
+    showToast((result.data && result.data.message) || '儲存成功', result.data && result.data.import_failed ? 'error' : 'success');
     loadCoupon(true);
   } else {
     showToast(result.message, 'error');
   }
 }
+
 async function doDeleteCoupon(couponId) {
   await confirmAndRun('確定要刪除這張優惠券嗎？此操作無法復原。', async function() {
     var result = await apiCall({ action: 'deleteCoupon', coupon_id: couponId });
@@ -584,12 +608,20 @@ async function doDeleteCoupon(couponId) {
     }
   });
 }
+
 function _toggleCouponTypeFields() {
   var type = document.getElementById('couponType').value;
   var isPool = type === 'pool';
   document.getElementById('couponDiscountFields').style.display = isPool ? 'none' : 'block';
   document.getElementById('couponPoolFields').style.display     = isPool ? 'block' : 'none';
   document.getElementById('couponNameLabel').textContent = isPool ? '序號池活動名稱' : '優惠券名稱';
+  _toggleCouponPoolIssueMode();
+}
+
+// 2026-12-30：後台推播的活動不設觸發關鍵字
+function _toggleCouponPoolIssueMode() {
+  var isPush = document.getElementById('couponPoolIssueMode').value === 'push';
+  document.getElementById('couponPoolKeywordGroup').style.display = isPush ? 'none' : 'block';
 }
 
 function _applyCouponPoolFilter() {
@@ -599,11 +631,13 @@ function _applyCouponPoolFilter() {
     return (row.name || '').toLowerCase().includes(keyword);
   });
 }
+
 function _clampCouponPoolPage() {
   var totalPages = Math.max(1, Math.ceil(_couponPoolFiltered.length / _couponPoolPageSize));
   if (_couponPoolPage > totalPages) _couponPoolPage = totalPages;
   if (_couponPoolPage < 1) _couponPoolPage = 1;
 }
+
 function filterCouponPool() {
   _couponPoolSearch = document.getElementById('couponPoolSearch').value || '';
   _applyCouponPoolFilter();
@@ -646,10 +680,13 @@ function _renderCouponPoolTable() {
     var editBtn = '<button class="btn btn-edit" ' +
       'onclick="editCouponPoolActivity(\'' + escHtml(row.pool_id) + '\',\'' + rowJson + '\')">編輯</button>';
     var uploadBtn = '<button class="btn btn-sync" onclick="openCouponPoolUploadModal(\'' + escHtml(row.pool_id) + '\')">上傳序號</button>';
-    var pushBtn = '<button class="btn btn-sync" onclick="openCouponPoolPushModal(\'' + escHtml(row.pool_id) + '\')">推播發券</button>';
+    // 2026-12-30：發放方式二選一，關鍵字領取的活動不能推播（後端也會擋）
+    var pushBtn = row.trigger_keyword
+      ? '<button class="btn btn-sync" disabled title="此活動的發放方式是「關鍵字領取」，不能推播">推播發券</button>'
+      : '<button class="btn btn-sync" onclick="openCouponPoolPushModal(\'' + escHtml(row.pool_id) + '\')">推播發券</button>';
     return '<tr>' +
       '<td>' + escHtml(row.name) + '</td>' +
-      '<td>' + escHtml(row.trigger_keyword) + '</td>' +
+      '<td>' + (row.trigger_keyword ? '關鍵字：' + escHtml(row.trigger_keyword) : '後台推播') + '</td>' +
       '<td>' + periodText + '</td>' +
       '<td>' + limitText + '</td>' +
       '<td>' + _statusBadge(isActive) + '</td>' +
@@ -665,7 +702,7 @@ function _renderCouponPoolTable() {
   wrap.innerHTML =
     '<table>' +
       '<thead><tr>' +
-        '<th>活動名稱</th><th>觸發關鍵字</th><th>有效期間</th><th>發放上限</th>' +
+        '<th>活動名稱</th><th>發放方式</th><th>有效期間</th><th>發放上限</th>' +
         '<th>狀態</th><th>序號數量</th><th>建立時間</th><th>操作</th>' +
       '</tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
@@ -676,6 +713,7 @@ function _renderCouponPoolTable() {
 function _renderCouponPoolPager() {
   renderPager('couponPoolPager', _couponPoolFiltered.length, _couponPoolPage, _couponPoolPageSize, gotoCouponPoolPage);
 }
+
 function gotoCouponPoolPage(page) {
   var totalPages = Math.ceil(_couponPoolFiltered.length / _couponPoolPageSize);
   if (page < 1 || page > totalPages) return;
@@ -683,6 +721,7 @@ function gotoCouponPoolPage(page) {
   _renderCouponPoolTable();
   _renderCouponPoolPager();
 }
+
 async function doToggleCouponPoolStatus(poolId) {
   var result = await apiCall({ action: 'toggleCouponPoolStatus', pool_id: poolId });
   if (result.success) {
@@ -692,6 +731,7 @@ async function doToggleCouponPoolStatus(poolId) {
     showToast(result.message, 'error');
   }
 }
+
 async function doDeleteCouponPool(poolId) {
   await confirmAndRun('確定要刪除這個序號池活動嗎？此操作無法復原。', async function() {
     var result = await apiCall({ action: 'deleteCouponPoolActivity', pool_id: poolId });
@@ -703,6 +743,7 @@ async function doDeleteCouponPool(poolId) {
     }
   });
 }
+
 function editCouponPoolActivity(poolId, rowJson) {
   var row = JSON.parse(decodeURIComponent(rowJson));
   couponEditId = null;
@@ -712,6 +753,7 @@ function editCouponPoolActivity(poolId, rowJson) {
   document.getElementById('couponType').value              = 'pool';
   document.getElementById('couponType').disabled            = true;
   document.getElementById('couponName').value             = row.name             || '';
+  document.getElementById('couponPoolIssueMode').value    = row.trigger_keyword ? 'keyword' : 'push';
   document.getElementById('couponPoolKeyword').value      = row.trigger_keyword  || '';
   document.getElementById('couponPoolValidFrom').value    = row.valid_from       || '';
   document.getElementById('couponPoolValidUntil').value   = row.valid_until      || '';
@@ -722,6 +764,7 @@ function editCouponPoolActivity(poolId, rowJson) {
   _toggleCouponTypeFields();
   openModal('couponModal');
 }
+
 // ── 檔案上傳（純前端解析：每行視為一組序號，若有逗號取第一欄） ──
 function _parseCouponPoolFile(text) {
   var lines = text.split(/\r\n|\n|\r/);
@@ -734,6 +777,7 @@ function _parseCouponPoolFile(text) {
   }
   return codes;
 }
+
 function _handleCouponPoolFileUpload(evt) {
   var file = evt.target.files && evt.target.files[0];
   if (!file) return;
@@ -747,6 +791,7 @@ function _handleCouponPoolFileUpload(evt) {
   };
   reader.readAsText(file);
 }
+
 function _handleCouponPoolUploadFileChange(evt) {
   var file = evt.target.files && evt.target.files[0];
   if (!file) return;
@@ -760,6 +805,7 @@ function _handleCouponPoolUploadFileChange(evt) {
   };
   reader.readAsText(file);
 }
+
 // ── 上傳序號 Modal ──
 function openCouponPoolUploadModal(poolId) {
   _couponPoolUploadTargetId = poolId;
@@ -767,6 +813,7 @@ function openCouponPoolUploadModal(poolId) {
   document.getElementById('couponPoolUploadFileInput').value = '';
   openModal('couponPoolUploadModal');
 }
+
 async function submitCouponPoolUpload() {
   var codes = document.getElementById('couponPoolUploadCodes').value;
   if (!codes.trim()) { showToast('請貼上或上傳序號清單', 'error'); return; }
@@ -783,6 +830,7 @@ async function submitCouponPoolUpload() {
     showToast(result.message, 'error');
   }
 }
+
 // ── 序號池推播發券 Modal ──
 function openCouponPoolPushModal(poolId) {
   _couponPoolPushTargetId = poolId;
@@ -795,12 +843,14 @@ function openCouponPoolPushModal(poolId) {
   _toggleCouponPoolPushMode();
   openModal('couponPoolPushModal');
 }
+
 function _toggleCouponPoolPushMode() {
   var mode = document.getElementById('couponPoolPushMode').value;
   var isManual = mode === 'manual';
   document.getElementById('couponPoolPushAudienceGroup').style.display = isManual ? 'none' : 'block';
   document.getElementById('couponPoolPushManualGroup').style.display   = isManual ? 'block' : 'none';
 }
+
 async function submitCouponPoolPush() {
   var mode     = document.getElementById('couponPoolPushMode').value;
   var template = document.getElementById('couponPoolPushTemplate').value.trim();
@@ -824,13 +874,14 @@ async function submitCouponPoolPush() {
     var result = await apiCall(params);
     if (result.success) {
       closeModal('couponPoolPushModal');
-      showToast((result.data && result.data.message) || '推播完成', 'success');
+      showToast((result.data && result.data.message) || '推播完成', result.data && result.data.stopped ? 'error' : 'success');
       loadCoupon(true);
     } else {
       showToast(result.message, 'error');
     }
   });
 }
+
 // ── 一般折扣券推播發券 Modal（2026-09-13新增；支援選受眾與手動貼UserID清單） ──
 function openCouponPushModal(couponId, rowJson) {
   var row = JSON.parse(decodeURIComponent(rowJson));
@@ -865,11 +916,11 @@ async function submitCouponPush() {
     if (!audienceId) { showToast('請選擇受眾', 'error'); return; }
     params.audience_id = audienceId;
   }
-  await confirmAndRun('確定要發送這批優惠券嗎？已達領取上限的人不會重複發送。', async function() {
+  await confirmAndRun('確定要發送這批優惠券嗎？已推播過這張券，或已達領取上限的人不會重複發送。', async function() {
     var result = await apiCall(params);
     if (result.success) {
       closeModal('couponPushModal');
-      showToast((result.data && result.data.message) || '推播完成', 'success');
+      showToast((result.data && result.data.message) || '推播完成', result.data && result.data.stopped ? 'error' : 'success');
       loadCoupon(true);
     } else {
       showToast(result.message, 'error');
@@ -885,6 +936,7 @@ function _renderCouponToggleBtn() {
   btn.style.display = '';
   btn.textContent = _couponShowDisabled ? '隱藏已停用' : '顯示已停用（' + disabledCount + '）';
 }
+
 function toggleCouponShowDisabled() {
   _couponShowDisabled = !_couponShowDisabled;
   _applyCouponFilter();
@@ -893,6 +945,7 @@ function toggleCouponShowDisabled() {
   _renderCouponPager();
   _renderCouponToggleBtn();
 }
+
 function _renderCouponPoolToggleBtn() {
   var btn = document.getElementById('couponPoolToggleDisabledBtn');
   if (!btn) return;
@@ -901,6 +954,7 @@ function _renderCouponPoolToggleBtn() {
   btn.style.display = '';
   btn.textContent = _couponPoolShowDisabled ? '隱藏已停用' : '顯示已停用（' + disabledCount + '）';
 }
+
 function toggleCouponPoolShowDisabled() {
   _couponPoolShowDisabled = !_couponPoolShowDisabled;
   _applyCouponPoolFilter();
@@ -909,4 +963,3 @@ function toggleCouponPoolShowDisabled() {
   _renderCouponPoolPager();
   _renderCouponPoolToggleBtn();
 }
-
