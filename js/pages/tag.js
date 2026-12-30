@@ -13,6 +13,8 @@
 //   ③ FE-C：受眾清單或目前連結讀取失敗時顯示提示，且這次儲存不變更連結
 //      （原本會以「全部未勾選」送出，把既有連結清掉）
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
+// ⚠️ 2026-12-30 API 寫入安全第 3 批：連結受眾有人加入失敗時以錯誤色顯示原因（後端 warning）；
+//   刪除標籤改顯示後端訊息；ⓘ 說明每次儲存會補進還沒加入的人
 // ============================================================
 
 var _tagAll           = [];
@@ -61,7 +63,7 @@ function _buildTagShell() {
   return '' +
     buildPageHeader('tag',
       '・標籤用來把好友分類。可以在「用戶總覽」手動貼上，也可以設定觸發關鍵字，好友傳送時自動貼上。<br>' +
-      '・連結受眾：儲存時，會把目前有這個標籤的好友加入所選的受眾。取消連結不會把已加入的好友移出受眾。<br>' +
+      '・連結受眾：儲存時，會把目前有這個標籤、還沒加入的好友加入所選的受眾；上次加入失敗的人，再儲存一次就會補進。取消連結不會把已加入的好友移出受眾。<br>' +
       '・還有好友使用中的標籤不能刪除；被點數卡或優惠券的「自動貼標」設定使用中的標籤也不能刪除。') +
     '<div class="card">' +
       '<div class="toolbar toolbar-row">' +
@@ -309,6 +311,7 @@ async function saveTagItem() {
   if (result.success) {
     var targetTagId = tagEditId || (result.data && result.data.tag_id);
     var pushMsg = '';
+    var hasWarning = false;
     if (targetTagId && linksOk) {
       var linkResult = await apiCall({
         action:        'setTagAudienceLinks',
@@ -317,14 +320,20 @@ async function saveTagItem() {
       });
       if (!linkResult.success) {
         pushMsg = '，但受眾連結儲存失敗：' + (linkResult.message || '');
-      } else if (linkResult.data && linkResult.data.pushed > 0) {
-        pushMsg = '，已推播 ' + linkResult.data.pushed + ' 人加入受眾';
+        hasWarning = true;
+      } else if (linkResult.data) {
+        if (linkResult.data.pushed > 0) pushMsg = '，已推播 ' + linkResult.data.pushed + ' 人加入受眾';
+        if (linkResult.data.warning) {
+          pushMsg += '，但' + linkResult.data.warning;
+          hasWarning = true;
+        }
       }
     } else if (targetTagId && !linksOk) {
       pushMsg = '（受眾連結未變更）';
+      hasWarning = true;
     }
     closeCreateTagModal();
-    showToast((result.data && result.data.message ? result.data.message : '儲存成功') + pushMsg, 'success');
+    showToast((result.data && result.data.message ? result.data.message : '儲存成功') + pushMsg, hasWarning ? 'error' : 'success');
     loadTag(true);
   } else {
     showToast(result.message, 'error');
@@ -335,7 +344,7 @@ async function doDeleteTag(tagId) {
   await confirmAndRun('確定要刪除這個標籤嗎？此操作無法復原。', async function() {
     var result = await apiCall({ action: 'deleteTag', tag_id: tagId });
     if (result.success) {
-      showToast('標籤已刪除', 'success');
+      showToast((result.data && result.data.message) || '標籤已刪除', 'success');
       loadTag(true);
     } else {
       showToast(result.message, 'error');
