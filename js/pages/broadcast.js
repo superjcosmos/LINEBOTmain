@@ -13,6 +13,7 @@
 //   ④ 受眾清單排除 deleted（原本只排除 disabled，受眾狀態值為 active／deleted；getAudienceList 本來就不回傳 deleted，此為保險）
 //   ⑤ 推播紀錄時間改用 formatDateTimeText
 //   ⑥ 訊息類型加「文字」按鈕，三個按鈕點哪個切到哪個（原本要再點一次目前類型才切回文字）
+// ⚠️ 2026-12-30 API 寫入安全（第 2 批）：推播結果改用後端組好的訊息（含補送說明）；有人未送達時以錯誤樣式顯示
 
 var _broadcastAudienceData = [];
 var _selectedAudience = null;
@@ -391,8 +392,8 @@ async function submitBroadcast() {
 
       if (res.success) {
         var d = res.data;
-        var skippedText = d.skipped > 0 ? '，略過 ' + d.skipped + ' 人（封鎖或黑名單）' : '';
-        showToast('✅ 推播完成！成功 ' + d.success + ' 人，失敗 ' + d.fail + ' 人' + skippedText, 'success');
+        if (d.fail > 0) showToast('推播未全部完成：' + d.message, 'error');
+        else showToast('✅ 推播完成！' + d.message, 'success');
         loadBroadcastLog();
       } else {
         showToast(res.message || '推播失敗', 'error');
