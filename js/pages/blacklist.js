@@ -5,9 +5,11 @@
 // ⚠️ 2026-12-01 第 5g-5b 批：
 //   ① 標題改用 buildPageHeader（與側邊欄同名同圖示）＋ⓘ 說明
 //   ② 清單包進卡片、加工具列；新增搜尋（User ID、顯示名稱、備註；決定 58）。
-//      搜尋只影響顯示，編輯／移除仍用各列 row_index
+//      搜尋只影響顯示
 //   ③ 改用共用樣式：Modal 改 .modal（原 modal-box 無定義）、按鈕改 btn-edit／btn-cancel（原 btn-secondary 無定義）、
 //      「加入黑名單」改 btn-primary（與其他頁「新增」一致）；輸入框移除無定義的 form-control
+// ⚠️ 2026-12-30 API 寫入安全第 3 批（F11）：編輯備註、移除改送 user_id，不再送列號（名單有變動時會動到別人）；
+//    需與 BlacklistService.gs 同時更新
 
 var _blacklistData = [];
 var _blacklistSearchKeyword = '';
@@ -79,11 +81,11 @@ function renderBlacklist() {
       '<td>' + escHtml(item.note || '—') + '</td>' +
       '<td style="white-space:nowrap;">' +
         '<button class="btn btn-edit" ' +
-          'onclick="openEditNoteModal(' + Number(item.row_index) + ',\'' + escJsStr(encodeURIComponent(item.note || '')) + '\')">' +
+          'onclick="openEditNoteModal(\'' + escJsStr(item.user_id) + '\',\'' + escJsStr(encodeURIComponent(item.note || '')) + '\')">' +
           '編輯備註' +
         '</button> ' +
         '<button class="btn btn-danger" ' +
-          'onclick="confirmDeleteBlacklist(' + Number(item.row_index) + ',\'' + escJsStr(encodeURIComponent(item.display_name || item.user_id)) + '\')">' +
+          'onclick="confirmDeleteBlacklist(\'' + escJsStr(item.user_id) + '\',\'' + escJsStr(encodeURIComponent(item.display_name || item.user_id)) + '\')">' +
           '移除' +
         '</button>' +
       '</td>' +
@@ -133,7 +135,7 @@ function _buildBlacklistModals() {
     '<div class="modal-overlay" id="blacklistEditModal">' +
       '<div class="modal">' +
         '<h3>編輯備註</h3>' +
-        '<input type="hidden" id="bl-edit-row-index">' +
+        '<input type="hidden" id="bl-edit-user-id">' +
         '<div class="form-group">' +
           '<label>備註</label>' +
           '<input type="text" id="bl-edit-note">' +
@@ -153,8 +155,8 @@ function openAddBlacklistModal() {
   openModal('blacklistAddModal');
 }
 
-function openEditNoteModal(rowIndex, encodedNote) {
-  document.getElementById('bl-edit-row-index').value = rowIndex;
+function openEditNoteModal(userId, encodedNote) {
+  document.getElementById('bl-edit-user-id').value = userId;
   document.getElementById('bl-edit-note').value = decodeURIComponent(encodedNote);
   openModal('blacklistEditModal');
 }
@@ -177,9 +179,9 @@ async function submitAddBlacklist() {
 }
 
 async function submitEditNote() {
-  var rowIndex = document.getElementById('bl-edit-row-index').value;
-  var note     = document.getElementById('bl-edit-note').value.trim();
-  var res = await apiCall({ action: 'updateBlacklist', row_index: rowIndex, note: note });
+  var userId = document.getElementById('bl-edit-user-id').value;
+  var note   = document.getElementById('bl-edit-note').value.trim();
+  var res = await apiCall({ action: 'updateBlacklist', user_id: userId, note: note });
   if (res.success) {
     showToast('備註已更新', 'success');
     closeModal('blacklistEditModal');
@@ -189,10 +191,10 @@ async function submitEditNote() {
   }
 }
 
-async function confirmDeleteBlacklist(rowIndex, encodedName) {
+async function confirmDeleteBlacklist(userId, encodedName) {
   var name = decodeURIComponent(encodedName);
   await confirmAndRun('確定要將「' + name + '」從黑名單移除？', async function() {
-    var res = await apiCall({ action: 'deleteBlacklist', row_index: rowIndex });
+    var res = await apiCall({ action: 'deleteBlacklist', user_id: userId });
     if (res.success) {
       showToast('已移除', 'success');
       fetchBlacklist();
