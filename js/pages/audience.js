@@ -18,6 +18,8 @@
 //      避免下拉停在「不切換」、儲存後把設定清掉；圖文選單清單讀取失敗時提示
 // ⚠️ 2026-12-16 第 5g-5c 批：標題列改 buildPageHeader＋ⓘ；工具列改用 .toolbar-row／.toolbar-search／.toolbar-count；
 //    「查看成員」按鈕改 btn btn-sync（原為手刻 inline 樣式）
+// ⚠️ 2026-12-30 API 寫入安全第 3 批：建立、編輯、匯入、標籤連結有部分失敗時以錯誤色顯示原因（後端 warning）；
+//    ⓘ 補充關鍵字不可重複、每次儲存會補進還沒加入的人
 // ============================================================
 
 var _audienceAll           = [];
@@ -80,7 +82,8 @@ function _clampAudiencePage() {
 
 function _buildAudienceShell() {
   var infoHtml =
-    '用戶傳「觸發關鍵字」會自動加入受眾；也可以按「匯入UID」手動加入，或在標籤勾選連結，把符合標籤的用戶推進受眾。<br>' +
+    '用戶傳「觸發關鍵字」會自動加入受眾；也可以按「匯入UID」手動加入，或在標籤勾選連結，把符合標籤的用戶推進受眾（每次儲存都會補進還沒加入的人）。<br>' +
+    '兩個受眾不能使用相同的觸發關鍵字。<br>' +
     '受眾與 LINE 官方帳號後台共用同一份，建立後可在推播管理選用。<br>' +
     '人數與實際不符時，按「同步人數」會依加入紀錄重新計算。';
   return '' +
@@ -418,6 +421,11 @@ async function saveAudience() {
     if (result.success) {
       var targetAudienceId = _currentEditingAudienceId || (result.data && result.data.audience_id);
       var tagMsg = '';
+      var hasWarning = false;
+      if (result.data && result.data.warning) {
+        tagMsg = '，但' + result.data.warning;
+        hasWarning = true;
+      }
       if (targetAudienceId && linksOk) {
         var linkResult = await apiCall({
           action:      'setAudienceTagLinks',
@@ -425,12 +433,18 @@ async function saveAudience() {
           tag_ids:     selectedTagIds
         });
         if (!linkResult.success) {
-          tagMsg = '，但標籤連結儲存失敗：' + (linkResult.message || '');
-        } else if (linkResult.data && linkResult.data.pushed > 0) {
-          tagMsg = '，已推播 ' + linkResult.data.pushed + ' 人加入受眾';
+          tagMsg += '，但標籤連結儲存失敗：' + (linkResult.message || '');
+          hasWarning = true;
+        } else if (linkResult.data) {
+          if (linkResult.data.pushed > 0) tagMsg += '，已推播 ' + linkResult.data.pushed + ' 人加入受眾';
+          if (linkResult.data.warning) {
+            tagMsg += '，但' + linkResult.data.warning;
+            hasWarning = true;
+          }
         }
       } else if (targetAudienceId && !linksOk) {
-        tagMsg = '（標籤連結未變更）';
+        tagMsg += '（標籤連結未變更）';
+        hasWarning = true;
       }
       var wasEdit = (audienceEditIndex !== null);
       closeCreateModal();
@@ -438,7 +452,7 @@ async function saveAudience() {
         (wasEdit
           ? '更新成功'
           : (result.data && result.data.message ? result.data.message : '受眾建立成功')) + tagMsg,
-        'success'
+        hasWarning ? 'error' : 'success'
       );
       loadAudience(true);
     } else {
@@ -473,7 +487,9 @@ async function doImportAudience() {
   });
   if (result.success) {
     closeImportModal();
-    showToast((result.data && result.data.message) ? result.data.message : '匯入完成', 'success');
+    var importWarning = (result.data && result.data.warning) || '';
+    showToast(((result.data && result.data.message) || '匯入完成') + (importWarning ? '，但' + importWarning : ''),
+      importWarning ? 'error' : 'success');
     loadAudience(true);
   } else {
     showToast(result.message, 'error');
