@@ -4,6 +4,7 @@
 // ⚠️ 已套用 CODE_STYLE.md 規範：escHtml
 // ⚠️ 2026-11-29（健檢 5g-4）：留言記錄讀取失敗時顯示錯誤（原本當成「尚無留言記錄」）；時間改用 formatDateTimeText
 // ⚠️ 2026-12-23（健檢 5g-5d）：標題改用 buildPageHeader＋ⓘ
+// ⚠️ 2026-12-30 第 4 批 W76：留言與回覆保留換行；送出前檢查 Email 格式
 
 async function loadSupport() {
   setContent('<div class="loading">載入客服留言...</div>');
@@ -36,12 +37,12 @@ function _buildSupportPage(history, loadError) {
           '<div style="font-weight:600;font-size:14px">' + escHtml(r.subject) + '</div>' +
           statusBadge +
         '</div>' +
-        '<div style="font-size:13px;color:#555;margin-bottom:8px;line-height:1.6">' + escHtml(r.message) + '</div>' +
+        '<div style="font-size:13px;color:#555;margin-bottom:8px;line-height:1.6;white-space:pre-wrap">' + escHtml(r.message) + '</div>' +
         '<div style="font-size:11px;color:#aaa">' + escHtml(formatDateTimeText(r.time)) + '</div>' +
         (r.reply
           ? '<div style="margin-top:12px;padding:12px;background:#f0f9f4;border-radius:8px;border-left:3px solid #06C755">' +
               '<div style="font-size:11px;color:#06C755;font-weight:600;margin-bottom:4px">✅ 客服回覆（' + escHtml(formatDateTimeText(r.reply_at)) + '）</div>' +
-              '<div style="font-size:13px;color:#333;line-height:1.6">' + escHtml(r.reply) + '</div>' +
+              '<div style="font-size:13px;color:#333;line-height:1.6;white-space:pre-wrap">' + escHtml(r.reply) + '</div>' +
             '</div>'
           : '') +
       '</div>';
@@ -89,6 +90,7 @@ async function submitSupport() {
   if (!subject) { showToast('請填寫主旨', 'error'); return; }
   if (!message) { showToast('請填寫留言內容', 'error'); return; }
   if (!email)   { showToast('請填寫 Email', 'error'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Email 格式不正確', 'error'); return; }
 
   var btn = document.querySelector('[onclick="submitSupport()"]');
   if (btn) { btn.disabled = true; btn.textContent = '送出中...'; }
