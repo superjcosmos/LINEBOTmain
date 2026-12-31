@@ -11,6 +11,9 @@
 // ⚠️ 2026-08-09 修正：adminEditModal、sendEmailModal 補上 .modal-scrollable class，
 //    避免內容超出視窗高度時無法捲動（CODE_STYLE.md 共用 Modal 樣式規範）
 // ⚠️ 2026-12-23（健檢 5g-5d）：標題改用 buildPageHeader＋ⓘ；分頁按鈕移到標題下方
+// ⚠️ 2026-12-30 第 4 批：W77 存檔只送有改的欄位，開啟詳情時以後端最新資料為準（原本會蓋掉客戶剛完成的續約）；
+//    W78 寄信紀錄讀取失敗如實顯示；W79 沒填 Webhook 網址時擋下寄信；W81 Bug 回報／反饋不記被推薦人；
+//    W82 方案、狀態不分大小寫，空白時要求選擇；W83 讀取失敗不再顯示 0；W84 切換分頁保留搜尋
 
 var _adminClients    = [];
 var _referralProgramClients = [];
@@ -19,7 +22,11 @@ var _adminFiltered   = [];
 var _adminPage       = 1;
 var _adminPageSize   = 15;
 var _editingClientId = null;
+var _adminOriginal   = null; // 開啟詳情時的欄位值，存檔時用來判斷改了哪些（W77）
+var _adminKeyword    = '';
 var _adminTab        = 'clients';
+
+var _EMAIL_NO_WEBHOOK = '⚠️ 尚未設定，請先至客戶詳情填入 Webhook 網址';
 
 var _sendEmailDefaultTemplate =
   '您好，\n\n' +
@@ -46,13 +53,14 @@ async function loadAdmin() {
   var statsRes  = results[0];
   var clientRes = results[1];
   if (!clientRes.success) {
-    setContent('<div class="loading">載入失敗：' + escHtml(clientRes.message || '') + '</div>');
+    setContent('<div class="empty">載入失敗：' + escHtml(clientRes.message || '') + '</div>');
     return;
   }
-  var stats = statsRes.success ? (statsRes.data || {}) : {};
+  var stats = statsRes.success ? (statsRes.data || {}) : { load_error: statsRes.message || '載入失敗' };
   _adminClients  = Array.isArray(clientRes.data) ? clientRes.data : [];
   _adminFiltered = _adminClients.slice();
   _adminPage     = 1;
+  _adminKeyword  = '';
   _adminTab      = 'clients';
 
   setContent(_buildAdminPage(stats));
@@ -65,6 +73,12 @@ function _buildAdminPage(stats) {
   var planText = Object.keys(planBreakdown).map(function(k) {
     return _capitalize(k) + '：' + planBreakdown[k] + ' 位';
   }).join('　|　') || '-';
+
+  // W83：讀取失敗時顯示「-」與說明，不顯示 0
+  var num = function(value) { return stats.load_error ? '-' : (value || 0); };
+  var statsNote = stats.load_error
+    ? '統計載入失敗：' + stats.load_error
+    : (stats.read_failed > 0 ? '有 ' + stats.read_failed + ' 位客戶的試算表讀取失敗，「合計 LINE 用戶」不完整' : '');
 
   return '' +
   buildPageHeader('admin',
@@ -82,11 +96,13 @@ function _buildAdminPage(stats) {
   '</div>' +
 
   '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px">' +
-    _adminCard('總客戶數',       stats.total_clients  || 0, '🏢', '#1a1a2e') +
-    _adminCard('使用中',         stats.active_clients || 0, '✅', '#06C755') +
-    _adminCard('已到期',         stats.expired_count  || 0, '⏰', '#e74c3c') +
-    _adminCard('合計 LINE 用戶', stats.total_users    || 0, '👥', '#3498db') +
+    _adminCard('總客戶數',       num(stats.total_clients), '🏢', '#1a1a2e') +
+    _adminCard('使用中',         num(stats.active_clients), '✅', '#06C755') +
+    _adminCard('已到期',         num(stats.expired_count), '⏰', '#e74c3c') +
+    _adminCard('合計 LINE 用戶', num(stats.total_users), '👥', '#3498db') +
   '</div>' +
+
+  (statsNote ? '<p style="color:#e74c3c;font-size:13px;margin:-12px 0 16px">⚠️ ' + escHtml(statsNote) + '</p>' : '') +
 
   '<div class="card" style="padding:12px 16px;margin-bottom:20px;font-size:13px;color:#555">' +
     '<strong>方案分佈：</strong>' + escHtml(planText) +
@@ -131,7 +147,7 @@ function _buildClientsTab() {
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
       '<div style="font-weight:600;font-size:15px">📋 客戶清單</div>' +
       '<input type="text" id="adminSearch" placeholder="搜尋客戶ID / Email / 公司名稱"' +
-        ' oninput="filterAdmin()"' +
+        ' value="' + escHtml(_adminKeyword) + '" oninput="filterAdmin()"' +
         ' style="padding:7px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none;width:260px">' +
     '</div>' +
     '<span id="adminTotalHint" style="color:#888;font-size:12px;display:block;margin-bottom:8px"></span>' +
@@ -147,7 +163,7 @@ async function _loadAdminReferral() {
   tabContent.innerHTML = '<div class="loading">載入推薦計畫...</div>';
   var res = await apiCall({ action: 'adminGetReferralProgramData' });
   if (!res.success) {
-    tabContent.innerHTML = '<div class="loading">載入失敗：' + escHtml(res.message || '') + '</div>';
+    tabContent.innerHTML = '<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>';
     return;
   }
 
@@ -155,15 +171,16 @@ async function _loadAdminReferral() {
   _referralProgramLogs    = res.data.logs    || [];
 
   var totalClients   = _referralProgramClients.length;
-  var totalReferrals = _referralProgramLogs.filter(function(l) { return l.type === 'referral'; }).length;
+  // 加總各客戶的次數（後端已扣除用負數更正掉的）
+  var totalReferrals = _referralProgramClients.reduce(function(sum, c) { return sum + (c.referral_count || 0); }, 0);
 
   var clientRows = _referralProgramClients.map(function(c) {
     return '<tr>' +
       '<td>' + escHtml(c.client_id) + '</td>' +
       '<td>' + escHtml(c.company_name || '-') + '</td>' +
       '<td><span style="background:' + _planColor(c.plan) + ';color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">' + escHtml(_capitalize(c.plan)) + '</span></td>' +
-      '<td style="text-align:center;font-weight:600;color:#06C755">' + c.referral_count + '</td>' +
-      '<td style="text-align:center;font-weight:600;color:#f39c12">' + c.referral_credit + '</td>' +
+      '<td style="text-align:center;font-weight:600;color:#06C755">' + escHtml(c.referral_count) + '</td>' +
+      '<td style="text-align:center;font-weight:600;color:#f39c12">' + escHtml(c.referral_credit) + '</td>' +
     '</tr>';
   }).join('');
 
@@ -176,8 +193,8 @@ async function _loadAdminReferral() {
       '<td>' + escHtml(typeLabel) + '</td>' +
       '<td>' + escHtml(l.referrer_client_id) + '</td>' +
       '<td>' + escHtml(l.related_client_id || '-') + '</td>' +
-      '<td style="text-align:center">' + l.points + '</td>' +
-      '<td style="text-align:center">' + l.balance_after + '</td>' +
+      '<td style="text-align:center">' + escHtml(l.points) + '</td>' +
+      '<td style="text-align:center">' + escHtml(l.balance_after) + '</td>' +
       '<td style="font-size:12px;color:#888">' + escHtml(l.note || '-') + '</td>' +
     '</tr>';
   }).join('');
@@ -220,18 +237,18 @@ function _buildReferralRecordModal() {
     '<div class="modal" style="max-width:480px">' +
       '<h3>+ 新增推薦計畫紀錄</h3>' +
       '<div class="form-group"><label>類型</label>' +
-        '<select id="refRecType">' +
+        '<select id="refRecType" onchange="_toggleRelatedGroup()">' +
           '<option value="referral">推薦成功（客戶A推薦客戶B）</option>' +
           '<option value="bug_report">Bug 回報獎勵</option>' +
           '<option value="feedback">客戶反饋折扣（早期試用一次性）</option>' +
         '</select></div>' +
       '<div class="form-group"><label>推薦人（獲得點數的客戶）</label>' +
         '<select id="refRecClientSelect" onchange="_populateRelatedOptions()">' + options + '</select></div>' +
-      '<div class="form-group"><label>被推薦客戶ID（僅「推薦成功」需填寫）</label>' +
+      '<div class="form-group" id="refRecRelatedGroup"><label>被推薦客戶ID</label>' +
         '<select id="refRecRelated" onchange="_toggleRelatedManual()"></select>' +
         '<input type="text" id="refRecRelatedManual" placeholder="手動輸入客戶ID" style="display:none;margin-top:8px"></div>' +
       '<div class="form-group"><label>點數</label>' +
-        '<input type="number" id="refRecPoints" placeholder="例如：1"></div>' +
+        '<input type="number" id="refRecPoints" placeholder="例如：1；登記錯誤時用負數更正"></div>' +
       '<div class="form-group"><label>備註</label>' +
         '<textarea id="refRecNote" rows="2" placeholder="選填，例如：介紹餐飲業客戶成功簽約"></textarea></div>' +
       '<div class="modal-footer">' +
@@ -265,12 +282,19 @@ function _toggleRelatedManual() {
   manual.style.display = sel.value === '__manual__' ? 'block' : 'none';
 }
 
+// 只有「推薦成功」才有被推薦人
+function _toggleRelatedGroup() {
+  var isReferral = document.getElementById('refRecType').value === 'referral';
+  document.getElementById('refRecRelatedGroup').style.display = isReferral ? '' : 'none';
+}
+
 function openReferralRecordModal() {
   document.getElementById('refRecType').value    = 'referral';
   document.getElementById('refRecPoints').value  = '';
   document.getElementById('refRecNote').value    = '';
   document.getElementById('refRecRelatedManual').value = '';
   _populateRelatedOptions();
+  _toggleRelatedGroup();
   openModal('referralRecordModal');
 }
 
@@ -281,6 +305,7 @@ function submitReferralRecord() {
   var related  = relatedSelect === '__manual__'
     ? (document.getElementById('refRecRelatedManual').value || '').trim()
     : relatedSelect;
+  if (type !== 'referral') related = '';
   var points   = parseInt(document.getElementById('refRecPoints').value, 10);
   var note     = (document.getElementById('refRecNote').value || '').trim();
 
@@ -298,7 +323,8 @@ function submitReferralRecord() {
       note:               note
     });
     if (res.success) {
-      showToast('紀錄已新增，' + referrer + ' 新餘額：' + res.data.balance_after, 'success');
+      if (res.data.warning) showToast(res.data.warning, 'error');
+      else showToast('紀錄已新增，' + referrer + ' 新餘額：' + res.data.balance_after, 'success');
       closeModal('referralRecordModal');
       _loadAdminReferral();
     } else {
@@ -387,7 +413,8 @@ function _renderAdminTable() {
       '<td style="font-size:12px;color:#888">' + escHtml(c.email) + '</td>' +
       '<td><span style="background:' + _planColor(c.plan) + ';color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">' + escHtml(_capitalize(c.plan)) + '</span></td>' +
       '<td style="' + expireStyle + '">' + escHtml(c.expire_date || '-') + '</td>' +
-      '<td style="text-align:center;font-weight:600;color:#06C755">' + (c.user_count || 0) + '</td>' +
+      '<td style="text-align:center;font-weight:600;color:' + (c.read_failed ? '#e74c3c' : '#06C755') + '">' +
+        (c.read_failed ? '讀取失敗' : escHtml(c.user_count || 0)) + '</td>' +
       '<td style="font-size:11px;color:#aaa">' + escHtml(c.last_activity || '-') + '</td>' +
     '</tr>';
   }).join('');
@@ -405,7 +432,8 @@ function _renderAdminPager() {
 function goAdminPage(p) { _adminPage = p; _renderAdminTable(); _renderAdminPager(); }
 
 function filterAdmin() {
-  var kw = (document.getElementById('adminSearch').value || '').trim().toLowerCase();
+  _adminKeyword = document.getElementById('adminSearch').value || '';
+  var kw = _adminKeyword.trim().toLowerCase();
   _adminFiltered = kw
     ? _adminClients.filter(function(c) {
         return (c.client_id    || '').toLowerCase().includes(kw) ||
@@ -426,6 +454,7 @@ function _buildAdminModal() {
       '<div class="form-group"><label>公司名稱</label><input type="text" id="adminCompanyName"></div>' +
       '<div class="form-group"><label>方案</label>' +
       '<select id="adminPlan">' +
+          '<option value="">（請選擇）</option>' +
           '<option value="basic">Basic</option>' +
           '<option value="advanced">Advanced</option>' +
           '<option value="enterprise">Enterprise</option>' +
@@ -438,8 +467,9 @@ function _buildAdminModal() {
       '<input type="text" id="adminReferredBy" placeholder="例如：C002（來自開通表單，選填）"></div>' +
       '<div class="form-group"><label>狀態</label>' +
         '<select id="adminStatus">' +
+          '<option value="">（請選擇）</option>' +
           '<option value="active">Active（正常）</option>' +
-          '<option value="inactive">Inactive（停用）</option>' +
+          '<option value="inactive">Inactive（停用，會立即登出）</option>' +
         '</select></div>' +
       '<div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px">' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
@@ -457,48 +487,86 @@ function _buildAdminModal() {
   '</div>';
 }
 
+// 詳情欄位：[元素 id, API 欄位]
+var _ADMIN_FIELDS = [
+  ['adminCompanyName', 'company_name'],
+  ['adminPlan',        'plan'],
+  ['adminExpireDate',  'expire_date'],
+  ['adminWebhookUrl',  'webhook_url'],
+  ['adminReferredBy',  'referred_by'],
+  ['adminStatus',      'status']
+];
+
+// 把客戶資料填進表單，並記下填入後的值。Sheet 內容不在下拉選項時會是空白，存檔前要求選擇（W82）
+function _fillAdminForm(c) {
+  var values = {
+    company_name: c.company_name || '',
+    plan:         (c.plan || '').trim().toLowerCase(),
+    expire_date:  (c.expire_date || '').replace(/\//g, '-'),
+    webhook_url:  c.webhook_url || '',
+    referred_by:  c.referred_by || '',
+    status:       (c.status || '').trim().toLowerCase()
+  };
+  _adminOriginal = {};
+  _ADMIN_FIELDS.forEach(function(f) {
+    var el = document.getElementById(f[0]);
+    el.value = values[f[1]];
+    if (el.selectedIndex === -1) el.value = '';
+    _adminOriginal[f[1]] = el.value.trim();
+  });
+}
+
 async function openAdminDetail(idx) {
   var c = _adminFiltered[idx];
   if (!c) return;
   _editingClientId = c.client_id;
   document.getElementById('adminModalTitle').textContent = '客戶：' + (c.company_name || c.client_id);
-  document.getElementById('adminCompanyName').value = c.company_name || '';
-  document.getElementById('adminPlan').value        = c.plan         || 'basic';
-  document.getElementById('adminExpireDate').value  = (c.expire_date || '').replace(/\//g, '-');
-  document.getElementById('adminWebhookUrl').value  = c.webhook_url  || '';
-  document.getElementById('adminReferredBy').value  = c.referred_by  || '';
-  document.getElementById('adminStatus').value      = c.status       || 'active';
+  _fillAdminForm(c);
+  _adminOriginal = null; // 最新資料回來前不能存檔
   var detailBox = document.getElementById('adminDetailStats');
   detailBox.innerHTML = '<div style="color:#aaa">載入中...</div>';
   openModal('adminEditModal');
   var res = await apiCall({ action: 'adminGetClientDetail', target_client_id: c.client_id });
-  if (res.success) {
-    var s = res.data.stats || {};
-    detailBox.innerHTML =
-      '<div>👥 LINE 用戶：<strong>' + (s.user_count      || 0) + '</strong></div>' +
-      '<div>💬 自動回覆：<strong>' + (s.reply_count     || 0) + '</strong></div>' +
-      '<div>🎯 受眾群組：<strong>' + (s.audience_count  || 0) + '</strong></div>' +
-      '<div>📢 推播次數：<strong>' + (s.broadcast_count || 0) + '</strong></div>' +
-      '<div>🎫 推薦成功：<strong>' + (s.referral_count  || 0) + '</strong></div>';
-  } else {
-    detailBox.innerHTML = '<div style="color:#e74c3c">統計載入失敗</div>';
+  if (_editingClientId !== c.client_id) return;
+  if (!res.success) {
+    detailBox.innerHTML = '<div style="color:#e74c3c;grid-column:1 / -1">最新資料載入失敗，暫時不能儲存，請關閉後再開一次</div>';
+    return;
   }
+  _fillAdminForm(res.data); // W77：清單可能是很久以前載入的，一律以剛取得的資料為準
+  var s    = res.data.stats || {};
+  var stat = function(label, value) {
+    return '<div>' + label + '：<strong>' + (res.data.stats_failed ? '讀取失敗' : escHtml(value || 0)) + '</strong></div>';
+  };
+  detailBox.innerHTML =
+    stat('👥 LINE 用戶', s.user_count) +
+    stat('💬 自動回覆', s.reply_count) +
+    stat('🎯 受眾群組', s.audience_count) +
+    stat('📢 推播次數', s.broadcast_count) +
+    stat('🎫 推薦成功', s.referral_count);
 }
 
 async function saveAdminClient() {
   if (!_editingClientId) return;
-  var res = await apiCall({
-    action:           'adminUpdateClient',
-    target_client_id: _editingClientId,
-    company_name:     document.getElementById('adminCompanyName').value.trim(),
-    plan:             document.getElementById('adminPlan').value,
-    expire_date:      document.getElementById('adminExpireDate').value,
-    webhook_url:      document.getElementById('adminWebhookUrl').value.trim(),
-    referred_by:      document.getElementById('adminReferredBy').value.trim(),
-    status:           document.getElementById('adminStatus').value
+  if (!_adminOriginal) { showToast('最新資料還沒載入完成，請稍候或重新開啟', 'error'); return; }
+
+  // W77：只送有改的欄位，沒改的不碰，避免蓋掉客戶同時完成的續約
+  var payload = { action: 'adminUpdateClient', target_client_id: _editingClientId };
+  var changed = 0;
+  _ADMIN_FIELDS.forEach(function(f) {
+    var value = document.getElementById(f[0]).value.trim();
+    if (value === _adminOriginal[f[1]]) return;
+    payload[f[1]] = value;
+    changed++;
   });
+  if (!document.getElementById('adminPlan').value)       { showToast('請選擇方案', 'error'); return; }
+  if (!document.getElementById('adminStatus').value)     { showToast('請選擇狀態', 'error'); return; }
+  if (!document.getElementById('adminExpireDate').value) { showToast('請填寫到期日', 'error'); return; }
+  if (changed === 0) { showToast('沒有變更任何內容', 'error'); return; }
+
+  var res = await apiCall(payload);
   if (res.success) {
-    showToast('客戶資料已更新', 'success');
+    var warning = res.data && res.data.warning;
+    showToast(warning || '客戶資料已更新', warning ? 'error' : 'success');
     closeModal('adminEditModal');
     loadAdmin();
   } else {
@@ -517,7 +585,7 @@ function initClientSheetForCustomer() {
     async function() {
       var res = await apiCall({ action: 'adminInitClientSheet', target_client_id: _editingClientId });
       if (res.success) {
-        showToast(res.message || '初始化完成', 'success');
+        showToast((res.data && res.data.message) || res.message || '初始化完成', 'success');
       } else {
         showToast(res.message || '初始化失敗', 'error');
       }
@@ -551,7 +619,7 @@ async function openSendEmailModal() {
   var c = _adminClients.find(function(x) { return x.client_id === _editingClientId; });
   document.getElementById('sendEmailModalTitle').textContent = '✉️ 發送通知信給 ' + (c ? (c.company_name || c.client_id) : _editingClientId);
   document.getElementById('emailSubject').value = 'J Cosmos 系統開通通知';
-  var webhookText = (c && c.webhook_url) ? c.webhook_url : '⚠️ 尚未設定，請先至客戶詳情填入 Webhook 網址';
+  var webhookText = (c && c.webhook_url) ? c.webhook_url : _EMAIL_NO_WEBHOOK;
   // FE10：用函式形式替換，避免 Email／網址含 $& 等字元時被當成特殊替換符號
   document.getElementById('emailMessage').value = _sendEmailDefaultTemplate
     .replace('{email}', function() { return c ? c.email : ''; })
@@ -560,7 +628,10 @@ async function openSendEmailModal() {
   openModal('sendEmailModal');
 
   var res = await apiCall({ action: 'adminGetClientEmailLog', target_client_id: _editingClientId });
-  if (res.success && res.data.length) {
+  if (!res.success) { // W78：不可當成沒寄過，會重複寄信
+    document.getElementById('emailLogList').innerHTML =
+      '<div style="color:#e74c3c">寄送紀錄載入失敗，無法確認之前有沒有寄過</div>';
+  } else if (res.data.length) {
     document.getElementById('emailLogList').innerHTML =
       '<div style="font-weight:600;margin-bottom:6px">📜 過去寄送紀錄</div>' +
       res.data.map(function(l) {
@@ -579,6 +650,10 @@ function submitSendClientEmail() {
   var message = (document.getElementById('emailMessage').value || '').trim();
   if (!subject) { showToast('請填寫主旨', 'error'); return; }
   if (!message) { showToast('請填寫內容', 'error'); return; }
+  if (message.indexOf(_EMAIL_NO_WEBHOOK) !== -1) {
+    showToast('信件中的 Webhook 網址尚未設定。請先到客戶詳情填入網址，或自行刪除信中這段文字', 'error');
+    return;
+  }
 
   confirmAndRun('確定要寄送這封通知信給 ' + _editingClientId + ' 嗎？', async function() {
     var res = await apiCall({
@@ -588,7 +663,8 @@ function submitSendClientEmail() {
       message:           message
     });
     if (res.success) {
-      showToast(res.message || '已寄出', 'success');
+      var warning = res.data && res.data.warning;
+      showToast(warning || (res.data && res.data.message) || '已寄出', warning ? 'error' : 'success');
       closeModal('sendEmailModal');
     } else {
       showToast(res.message || '寄送失敗', 'error');
