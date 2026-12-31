@@ -84,7 +84,7 @@ function _buildAdminPage(stats) {
   buildPageHeader('admin',
     '・<b>客戶管理</b>：點客戶那一列開啟詳情，可以修改方案、到期日、狀態，也可以切換視角、初始化 Sheet、發送通知信。<br>' +
     '・這裡的到期日是實際到期日；客戶畫面顯示的「服務至」是到期日的前一天。<br>' +
-    '・<b>推薦計畫</b>：人工確認推薦成功後，在這裡新增紀錄並給點數。<br>' +
+    '・<b>推薦計畫</b>：客戶（店家）介紹其他店家使用 J COSMOS，人工確認後在這裡新增紀錄並給點數；和客戶後台的「好友推薦碼」無關。<br>' +
     '・<b>系統設定</b>：手動修改 Master Sheet 的 Plans 分頁後，按「清除方案快取」讓客戶立即生效。') +
   '<div style="display:flex;gap:8px;margin-bottom:20px">' +
     '<button id="tabClients"  onclick="switchAdminTab(\'clients\')"  ' +
