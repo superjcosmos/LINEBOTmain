@@ -9,6 +9,7 @@
 // ⚠️ 2026-12-30 第 4 批：W58 尚未設定時顯示提醒（後端 is_set）；W76 點數不是 1 以上整數時擋下、
 //    用戶超過 200 位時改由後端搜尋；儲存後提示約 30 秒生效
 // ⚠️ 2026-12-31 決定 88：頁面與側邊欄名稱改為「好友推薦碼」（pages.js）
+// ⚠️ 2026-12-31 前端小批：生效時間提示改讀 CONFIG.LINE_EFFECT_HINT
 
 var _referralAll      = [];
 var _referralFiltered = [];
@@ -310,7 +311,7 @@ async function saveReferralSettings() {
     referee_discount_msg: discMsg
   });
   if (res.success) {
-    showToast('設定已儲存，約 30 秒後在 LINE 生效', 'success');
+    showToast('設定已儲存' + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
     closeModal('referralSettingsModal');
     loadReferral();
   } else {
