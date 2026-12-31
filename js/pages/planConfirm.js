@@ -8,6 +8,7 @@
 // ⚠️ 2026-12-16 第 5g-5c 批：樣板字串全部改 + 串接（CODE_STYLE 第二節 6）；兩種畫面標題改由
 //    _pcHeaderHtml（buildPageHeader('planconfirm')＋ⓘ）產生，一律顯示「訂閱方案」（決定 61，J 同意）
 // ⚠️ 2026-12-30 第 4 批：W65 提前續約也要勾選同意條款（原本沒勾選就記錄已同意）；W68 說明文字更正（到期後無法登入）
+// ⚠️ 2026-12-31 W87：讀到最新公司名稱時同步側邊欄（auth.js updateAuthCompanyName）
 // ============================================================
 
 var PLAN_CONFIRM_TERMS_VERSION = 'v1';
@@ -22,6 +23,7 @@ async function loadPlanConfirm() {
     setContent('<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
     return;
   }
+  updateAuthCompanyName(res.data);
   renderPlanConfirm(res.data);
 }
 
@@ -244,6 +246,7 @@ function _pcRenewNow() {
 async function checkExpiryReminder() {
   var res = await apiCall({ action: 'getClientInfo' });
   if (!res.success) return;
+  updateAuthCompanyName(res.data);
   maybeShowExpiryReminder(res.data);
 }
 
