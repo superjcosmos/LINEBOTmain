@@ -6,6 +6,8 @@
 // ⚠️ 2026-11-29（健檢 5g-4）FE-C：排行榜、推薦碼清單讀取失敗時顯示錯誤（原本當成尚無資料）；
 //    設定讀取失敗時不再顯示「尚未設定推薦獎勵」與編輯按鈕，也擋住開啟設定視窗（比照 F73：讀取失敗就不能存，避免蓋掉原設定）
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；指令與格式的常駐灰字保留（決定 63）
+// ⚠️ 2026-12-30 第 4 批：W58 尚未設定時顯示提醒（後端 is_set）；W76 點數不是 1 以上整數時擋下、
+//    用戶超過 200 位時改由後端搜尋；儲存後提示約 30 秒生效
 
 var _referralAll      = [];
 var _referralFiltered = [];
@@ -13,6 +15,8 @@ var _referralPage     = 1;
 var _referralPageSize = 15;
 var _referralSettings = {};
 var _referralListError     = '';  // 推薦碼清單讀取失敗訊息；空字串代表成功
+var _REFERRAL_LIST_LIMIT   = 200; // 一次載入的上限，超過時搜尋改問後端
+var _referralSearchTimer   = null;
 var _referralSettingsError = '';  // 推薦設定讀取失敗訊息；空字串代表成功
 
 async function loadReferral() {
@@ -20,7 +24,7 @@ async function loadReferral() {
   var results = await Promise.all([
     apiCall({ action: 'getReferralStats' }),
     apiCall({ action: 'getReferralRanking', top: 10 }),
-    apiCall({ action: 'getReferralList', limit: 200 }),
+    apiCall({ action: 'getReferralList', limit: _REFERRAL_LIST_LIMIT }),
     apiCall({ action: 'getReferralSettings' })
   ]);
   var statsRes   = results[0];
@@ -78,7 +82,7 @@ function _buildReferralPage(stats, ranking, settings, rankError) {
   // 設定讀取失敗時前綴未知，說明文字不顯示預設 REF，避免誤導
   var prefixText = _referralSettingsError ? '前綴' : (settings.prefix || 'REF');
 
-  var hasSettings = settings.prefix || settings.referee_discount_msg;
+  var hasSettings = settings.is_set;
   var settingsDisplay;
   if (_referralSettingsError) {
     settingsDisplay =
@@ -123,7 +127,7 @@ function _buildReferralPage(stats, ranking, settings, rankError) {
     '・每位好友只能使用推薦碼一次（不限新加入的好友）。<br>' +
     '・尚未設定推薦獎勵時，好友傳推薦碼不會有任何回應。<br>' +
     '・第一位好友取得推薦碼後，前綴就不能再修改（修改會讓已發出的推薦碼全部失效）。<br>' +
-    '・「用戶推薦碼查詢」最多顯示 200 位。') +
+    '・「用戶推薦碼查詢」依推薦次數顯示前 200 位，其他用戶請用搜尋。') +
 
   settingsDisplay +
 
@@ -210,7 +214,7 @@ function _renderReferralTable() {
     return;
   }
   var total = _referralFiltered.length;
-  if (hint) hint.textContent = '共 ' + total + ' 位用戶';
+  if (hint) hint.textContent = total >= _REFERRAL_LIST_LIMIT ? '顯示前 ' + total + ' 位用戶' : '共 ' + total + ' 位用戶';
   if (total === 0) { wrap.innerHTML = '<p class="empty">尚無資料</p>'; return; }
   var start = (_referralPage - 1) * _referralPageSize;
   var page  = _referralFiltered.slice(start, Math.min(start + _referralPageSize, total));
@@ -237,14 +241,39 @@ function _renderReferralPager() {
 function goReferralPage(p) { _referralPage = p; _renderReferralTable(); _renderReferralPager(); }
 
 function filterReferral() {
+  clearTimeout(_referralSearchTimer);
   var kw = (document.getElementById('referralSearch').value || '').trim().toLowerCase();
-  _referralFiltered = kw
+  // 沒有載入全部用戶時，搜尋要問後端，否則找不到 200 位以後的人
+  if (kw && _referralAll.length >= _REFERRAL_LIST_LIMIT) {
+    _referralSearchTimer = setTimeout(function() { _searchReferralRemote(kw); }, 500);
+    return;
+  }
+  _showReferralResult(kw
     ? _referralAll.filter(function(r) {
         return String(r.display_name || '').toLowerCase().includes(kw) ||
                String(r.referral_code || '').toLowerCase().includes(kw) ||
                String(r.uid || '').toLowerCase().includes(kw);
       })
-    : _referralAll.slice();
+    : _referralAll.slice());
+}
+
+async function _searchReferralRemote(kw) {
+  var hint = document.getElementById('referralTotalHint');
+  if (hint) hint.textContent = '搜尋中...';
+  var res   = await apiCall({ action: 'getReferralList', limit: _REFERRAL_LIST_LIMIT, search: kw }, { silent: true });
+  var input = document.getElementById('referralSearch');
+  // 等待期間搜尋字已改變或已離開本頁，丟棄這次結果
+  if (!input || (input.value || '').trim().toLowerCase() !== kw) return;
+  if (!res.success) {
+    if (hint) hint.textContent = '';
+    showToast('搜尋失敗：' + (res.message || ''), 'error');
+    return;
+  }
+  _showReferralResult(res.data || []);
+}
+
+function _showReferralResult(list) {
+  _referralFiltered = list;
   _referralPage = 1;
   _renderReferralTable();
   _renderReferralPager();
@@ -267,9 +296,10 @@ function openReferralSettingsModal() {
 
 async function saveReferralSettings() {
   var prefix  = (document.getElementById('refPrefix').value || '').trim().toUpperCase();
-  var points  = parseInt(document.getElementById('refPoints').value) || 1;
+  var points  = (document.getElementById('refPoints').value || '').trim();
   var discMsg = (document.getElementById('refDiscountMsg').value || '').trim();
   if (!prefix)  { showToast('請填入推薦碼前綴', 'error'); return; }
+  if (!/^\d+$/.test(points) || Number(points) < 1) { showToast('推薦人獲得點數必須是 1 以上的整數', 'error'); return; }
   if (!discMsg) { showToast('請填入被推薦人收到的訊息', 'error'); return; }
   var res = await apiCall({
     action:               'saveReferralSettings',
@@ -278,9 +308,8 @@ async function saveReferralSettings() {
     referee_discount_msg: discMsg
   });
   if (res.success) {
-    showToast('設定已儲存', 'success');
+    showToast('設定已儲存，約 30 秒後在 LINE 生效', 'success');
     closeModal('referralSettingsModal');
-    _referralSettings = { prefix: prefix, referrer_points: points, referee_discount_msg: discMsg };
     loadReferral();
   } else {
     showToast(res.message || '儲存失敗', 'error');
