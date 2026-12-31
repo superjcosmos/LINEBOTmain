@@ -22,6 +22,7 @@
 //    ⓘ 補充關鍵字不可重複、每次儲存會補進還沒加入的人
 // ⚠️ 2026-12-31 W46：「受眾ID」欄改顯示目前的 LINE 受眾 ID（到期重建後會變），新增「LINE 到期日」欄；
 //    按鈕與存檔仍用系統的 audience_id
+// ⚠️ 2026-12-31 前端小批：儲存、刪除成功後提示生效時間（CONFIG.LINE_EFFECT_HINT；有警告時不加）
 // ============================================================
 
 var _audienceAll           = [];
@@ -458,7 +459,7 @@ async function saveAudience() {
       showToast(
         (wasEdit
           ? '更新成功'
-          : (result.data && result.data.message ? result.data.message : '受眾建立成功')) + tagMsg,
+          : (result.data && result.data.message ? result.data.message : '受眾建立成功')) + tagMsg + (hasWarning ? '' : '，' + CONFIG.LINE_EFFECT_HINT),
         hasWarning ? 'error' : 'success'
       );
       loadAudience(true);
@@ -522,7 +523,7 @@ async function doDeleteAudience(audienceId, index) {
       index:       index
     });
     if (result.success) {
-      showToast((result.data && result.data.message) ? result.data.message : '受眾已刪除', 'success');
+      showToast(((result.data && result.data.message) ? result.data.message : '受眾已刪除') + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
       loadAudience(true);
     } else {
       showToast(result.message, 'error');
