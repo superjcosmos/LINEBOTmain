@@ -4,6 +4,7 @@
 // 功能：登入/登出/Session、忘記密碼三步驟、role 分流
 // ⚠️ 修正：登入成功/登出/showLoginError 時清空密碼欄位，避免殘留在 DOM 中（資安問題）
 // ⚠️ 2026-11-14 第 4d 批 F04：設定新密碼改用共用長度檢查與即時提示（dom.js、CONFIG.MIN_PASSWORD_LEN）
+// ⚠️ 2026-12-31 W87：新增 updateAuthCompanyName，後台改公司名稱後側邊欄同步（原本要重新登入）
 // ============================================================
 
 var authState = {
@@ -199,11 +200,7 @@ function enterMainPage() {
   document.getElementById("forgotPasswordPage").style.display = "none";
   document.getElementById("mainPage").style.display           = "block";
 
-  var sidebarEmailEl = document.getElementById("sidebarEmail");
-  if (sidebarEmailEl) {
-    sidebarEmailEl.textContent = authState.company_name || authState.email || "";
-  }
-
+  _renderSidebarName();
   _renderSidebarPlan();
 
   buildSidebarMenu();
@@ -250,6 +247,21 @@ function _renderSidebarPlan() {
     planEl.className   = "plan plan-" + (authState.plan || "").toLowerCase();
     planEl.style.color = "";
   }
+}
+
+function _renderSidebarName() {
+  var el = document.getElementById("sidebarEmail");
+  if (el) el.textContent = authState.company_name || authState.email || "";
+}
+
+// 取得 getClientInfo 的地方（登入或重新整理後、我的帳號、訂閱方案）呼叫：公司名稱有變就更新側邊欄
+function updateAuthCompanyName(info) {
+  if (!info || !info.company_name) return;
+  if (String(info.clientId) !== String(authState.clientId)) return; // 等待期間已登出或換帳號
+  if (info.company_name === authState.company_name) return;
+  authState.company_name = info.company_name;
+  localStorage.setItem('company_name', authState.company_name);
+  _renderSidebarName();
 }
 
 // 供 planConfirm.js 在自助變更方案成功後呼叫：更新 authState／localStorage
