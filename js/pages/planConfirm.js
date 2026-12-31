@@ -7,6 +7,7 @@
 // ⚠️ 2026-11-14 第 4b 批：畫面上的到期日一律改顯示「服務至」（後端 serviceUntil／service_until）
 // ⚠️ 2026-12-16 第 5g-5c 批：樣板字串全部改 + 串接（CODE_STYLE 第二節 6）；兩種畫面標題改由
 //    _pcHeaderHtml（buildPageHeader('planconfirm')＋ⓘ）產生，一律顯示「訂閱方案」（決定 61，J 同意）
+// ⚠️ 2026-12-30 第 4 批：W65 提前續約也要勾選同意條款（原本沒勾選就記錄已同意）；W68 說明文字更正（到期後無法登入）
 // ============================================================
 
 var PLAN_CONFIRM_TERMS_VERSION = 'v1';
@@ -51,9 +52,19 @@ function _pcFeatureTableHtml() {
 // 5g-5c：兩種畫面共用的標題列＋ⓘ（標題一律顯示 PAGES.planconfirm 的「訂閱方案」，決定 61）
 function _pcHeaderHtml() {
   return buildPageHeader('planconfirm',
-    '試用期間或服務到期後，可在這裡選擇正式方案並同意服務條款。<br>' +
+    '試用期間可在這裡選擇正式方案並同意服務條款。<br>' +
+    '服務到期後會無法登入，請在到期前完成付款與續約；已到期請聯繫我們（superjcosmos@gmail.com）。<br>' +
     '使用中可「提前續約」：方案沿用，服務期限往後延長。<br>' +
     '季繳多送 15 天使用期。');
+}
+
+// 開通與提前續約共用的條款勾選框
+function _pcTermsCheckboxHtml(checkboxId) {
+  return '<label style="font-size:13px">' +
+    '<input type="checkbox" id="' + checkboxId + '">' +
+    ' 我已閱讀並同意 ' +
+    '<a href="' + PLAN_CONFIRM_TERMS_URL + '" target="_blank">《服務條款》' + escHtml(PLAN_CONFIRM_TERMS_VERSION) + '</a>' +
+  '</label>';
 }
 
 function renderPlanConfirm(d) {
@@ -98,6 +109,7 @@ function renderPlanConfirm(d) {
                 '<option value="auto_renew"' + (isAutoRenew ? ' selected' : '') + '>到期自動續約季繳</option>' +
               '</select>' +
             '</div>' +
+            _pcTermsCheckboxHtml('pcRenewTermsAgree') +
             '<button class="btn btn-primary" onclick="_pcRenewNow()">確認提前續約</button>' +
           '</div>' +
         '</div>' +
@@ -135,11 +147,7 @@ function renderPlanConfirm(d) {
             '<option value="auto_renew">到期自動續約季繳</option>' +
           '</select>' +
         '</div>' +
-        '<label style="font-size:13px">' +
-          '<input type="checkbox" id="pcTermsAgree">' +
-          ' 我已閱讀並同意 ' +
-          '<a href="' + PLAN_CONFIRM_TERMS_URL + '" target="_blank">《服務條款》' + escHtml(PLAN_CONFIRM_TERMS_VERSION) + '</a>' +
-        '</label>' +
+        _pcTermsCheckboxHtml('pcTermsAgree') +
         '<button class="btn btn-primary" onclick="_pcSubmit()">確認送出</button>' +
       '</div>' +
     '</div>' +
@@ -200,6 +208,11 @@ function _pcRenewNow() {
 
   if (billingCycle === 'quarterly' && !renewal) {
     showToast('請選擇季繳到期後的續約方式', 'error');
+    return;
+  }
+
+  if (!document.getElementById('pcRenewTermsAgree').checked) {
+    showToast('請先勾選同意服務條款', 'error');
     return;
   }
 
