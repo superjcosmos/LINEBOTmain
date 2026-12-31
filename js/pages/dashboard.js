@@ -14,7 +14,7 @@ async function loadDashboard() {
 }
 function renderDashboard(stats) {
   var infoHtml =
-    '您的推薦碼：<strong>' + escHtml(authState.clientId) + '</strong>（推薦計畫詳見「我的帳號」）';
+    '您的店家代碼：<strong>' + escHtml(authState.clientId) + '</strong>（介紹其他店家使用，詳見「我的帳號」）';
 
   setContent('mainContent',
     buildPageHeader('dashboard', infoHtml) +
