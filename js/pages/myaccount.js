@@ -6,6 +6,7 @@
 // ⚠️ 2026-12-16 第 5g-5c 批：樣板字串改 + 串接（CODE_STYLE 第二節 6）；
 //    標題列改 buildPageHeader＋ⓘ（原為 🪪 emoji 標題）；數字欄也經 escHtml
 // ⚠️ 2026-12-31 決定 88：「推薦計畫／您的推薦碼」改為「介紹其他店家使用 J COSMOS／您的店家代碼」，避免和好友推薦碼混淆
+// ⚠️ 2026-12-31 W87：讀到最新公司名稱時同步側邊欄（auth.js updateAuthCompanyName）
 // ============================================================
 
 async function loadMyAccount() {
@@ -15,6 +16,7 @@ async function loadMyAccount() {
     setContent('<div class="empty">載入失敗：' + escHtml(res.message || '') + '</div>');
     return;
   }
+  updateAuthCompanyName(res.data);
   renderMyAccount(res.data);
 }
 
