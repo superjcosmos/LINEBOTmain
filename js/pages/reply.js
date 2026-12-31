@@ -7,6 +7,7 @@
 //   - 編輯、刪除、停用都送出 original（畫面上那一列的完整內容）給後端核對，需與 ReplyService.gs 同時更新
 //   - 儲存、刪除後保留搜尋與頁碼；星期一天都沒勾時提示（原本會靜靜存成每天）
 //   - 受眾建立失敗時以錯誤色顯示原因
+// ⚠️ 2026-12-31 前端小批：儲存、啟用／停用、刪除成功後提示生效時間（CONFIG.LINE_EFFECT_HINT；有警告時不加）；ⓘ 補跨夜說明
 // ============================================================
 
 var _replyAll      = [];
@@ -47,6 +48,7 @@ function _buildReplyShell() {
     buildPageHeader('reply',
       '・好友傳送的訊息與「觸發關鍵字」完全相同時（英文不分大小寫），自動回覆您設定的文字（目前只能回覆文字）。<br>' +
       '・在設定的時段或星期以外傳送，好友會收到「目前不在服務時間，請於服務時間內再試。」<br>' +
+      '・開始時間晚於結束時間代表跨夜，例如 22:00～02:00 是晚上 10 點到隔天凌晨 2 點。星期以好友傳訊息當天為準：只勾星期五時，星期六凌晨不會回覆內容，要一起勾星期六。<br>' +
       '・狀態為「停用」時完全不回覆，也不會發送上面這句提醒。<br>' +
       '・新增時可勾選「同時建立受眾」，好友傳這個關鍵字時也會加入該受眾。<br>' +
       '・自動回覆可以和標籤、受眾使用相同的關鍵字，好友傳送時會一起觸發。') +
@@ -218,7 +220,7 @@ function _findReplyItem(index) {
 async function doToggleReplyStatus(index) {
   var res = await apiCall({ action: 'toggleReplyStatus', index: index, original: _findReplyItem(index) });
   if (res.success) {
-    showToast((res.data && res.data.message) || '狀態已更新', 'success');
+    showToast(((res.data && res.data.message) || '狀態已更新') + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
     loadReply(true);
   } else {
     showToast(res.message || '操作失敗', 'error');
@@ -329,7 +331,7 @@ async function saveReply() {
 
   closeReplyModal();
   var warning = (res.data && res.data.warning) || '';
-  showToast(((res.data && res.data.message) || '儲存成功') + (warning ? '，但' + warning : ''), warning ? 'error' : 'success');
+  showToast(((res.data && res.data.message) || '儲存成功') + (warning ? '，但' + warning : '，' + CONFIG.LINE_EFFECT_HINT), warning ? 'error' : 'success');
   loadReply(true);
 }
 
@@ -337,7 +339,7 @@ async function deleteReply(index) {
   await confirmAndRun('確定要刪除這筆回覆嗎？', async function() {
     var res = await apiCall({ action: 'deleteReply', index: index, original: _findReplyItem(index) });
     if (res.success) {
-      showToast('已刪除', 'success');
+      showToast('已刪除' + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
       loadReply(true);
     } else {
       showToast(res.message || '刪除失敗', 'error');
