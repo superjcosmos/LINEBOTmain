@@ -14,6 +14,7 @@
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
 // ⚠️ 2026-12-30 第 4 批：W57 編輯後顯示「待上傳圖片」，切換沒做完時顯示「完成切換」；W62「不設定」＝按了沒反應；
 //    W75 上傳視窗每次開啟都清空檔案、刪除預設選單特別提醒、tel:／line:// 按鈕編輯後保持「開啟網址」、選單欄文字上限 14 字
+// ⚠️ 2026-12-31 W85：編輯文字、按鈕時沿用原圖片；已有圖片的選單可直接「更換圖片」
 
 // 各版型的按鈕數（與 RichMenuService.gs 的 RICH_MENU_BUTTONS 成對）
 var RM_BUTTON_COUNT = { large_6: 6, large_3: 3, small_3: 3, small_2: 2, small_left: 2, small_1: 1 };
@@ -49,8 +50,9 @@ function _buildRichMenuShell() {
   return '' +
     buildPageHeader('richmenu',
       '・建立選單後，要按「上傳圖片」才能使用。<br>' +
-      '・<b>編輯選單後也要重新上傳圖片</b>：上傳前好友看到的仍是舊選單，上傳後自動切換；原本是預設的會自動恢復預設。<br>' +
-      '・受眾專用的選單編輯後，已切換到該選單的好友可能會先看到預設選單。<br>' +
+      '・編輯文字或按鈕時，圖片會沿用原本的，不用重傳；要換圖請按「更換圖片」。<br>' +
+      '・大版型（large）和小版型（small）互換時尺寸不同，需要重新上傳圖片；上傳前好友看到的仍是舊選單。<br>' +
+      '・受眾專用的選單編輯或換圖後，已切換到該選單的好友可能會先看到預設選單。<br>' +
       '・「設為預設」後，所有好友都會看到這個選單；受眾可以在「受眾管理」另外指定選單。<br>' +
       '・按鈕動作可選「傳送文字」或「開啟網址」，網址要填完整（https:// 開頭，也可用 tel: 或 line://）；選「不設定」時，好友按了沒有反應。<br>' +
       '・受眾正在使用的選單不能刪除。') +
@@ -114,7 +116,7 @@ function _renderRichMenuTable() {
     var uploadBtn = row.has_image && row.pending
       ? '<button class="btn btn-primary" onclick="finishRichMenuSwitch(\'' + escHtml(row.rich_menu_id) + '\')">完成切換</button> '
       : row.has_image
-      ? '<button class="btn btn-primary" disabled title="LINE 不支援直接換圖，請先按「編輯」再儲存一次">上傳圖片</button> '
+      ? '<button class="btn btn-sync" onclick="openUploadModal(\'' + escHtml(row.rich_menu_id) + '\')">更換圖片</button> '
       : '<button class="btn btn-primary" onclick="openUploadModal(\'' + escHtml(row.rich_menu_id) + '\')">上傳圖片</button> ';
 
     return '<tr>' +
@@ -402,7 +404,7 @@ async function saveRichMenu() {
 
   if (result.success) {
     closeModal('rmCreateModal');
-    _showRmResult(result, rmEditId !== null ? "更新成功，請重新上傳圖片" : "建立成功，請上傳圖片");
+    _showRmResult(result, rmEditId !== null ? "更新成功" : "建立成功，請上傳圖片");
     loadRichMenu(true);
   } else {
     showToast(result.message, "error");
