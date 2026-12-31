@@ -40,6 +40,7 @@
 //   ① 編輯、啟用停用、刪除都多傳活動名稱，後端用名稱核對，不再只憑列號（W16、W17）
 //   ② 啟用／停用只送狀態（status_only），不再整筆送回，也不必先重新讀取清單（W25）
 //   ③ 開獎後有人通知失敗時顯示提示（原本後端有回傳，畫面沒有顯示）
+// ⚠️ 2026-12-31 前端小批：儲存、啟用／停用、刪除成功後提示生效時間（CONFIG.LINE_EFFECT_HINT）；ⓘ 補跨夜說明
 var lotteryList = [];
 var _lotteryShowDisabled = false;
 var _lotterySearchKeyword = '';
@@ -80,6 +81,7 @@ function _buildLotteryShell() {
     'B 機率抽獎：依設定機率立即抽出結果。<br>' +
     'C 報名開獎：先報名，後台手動抽出得獎者。<br>' +
     'D 點數紅包：搶點數池，先搶先贏，點數搶完為止。<br>' +
+    '時段的開始時間晚於結束時間代表跨夜，例如 22:00～02:00 是晚上 10 點到隔天凌晨 2 點。<br>' +
     '每人可參加次數：留空＝限 1 次，0＝不限。<br>' +
     '已有參與紀錄的活動不能改名、不能刪除，請改用停用。';
   return '' +
@@ -258,7 +260,7 @@ async function toggleLotteryStatus(rowIndex) {
       status:        newStatus
     });
     if (res.success) {
-      showToast(newStatus === 'disabled' ? '已停用' : '已啟用');
+      showToast((newStatus === 'disabled' ? '已停用' : '已啟用') + '，' + CONFIG.LINE_EFFECT_HINT);
       loadLottery();
     } else {
       showToast(res.message || '操作失敗', 'error');
@@ -527,7 +529,7 @@ async function submitLottery(rowIndex) {
   if (!params.activity_name || !params.keyword) { showToast('請填寫必要欄位', 'error'); return; }
   var res = await apiCall(params);
   if (res.success) {
-    showToast(rowIndex ? '活動已更新' : '活動建立成功');
+    showToast((rowIndex ? '活動已更新' : '活動建立成功') + '，' + CONFIG.LINE_EFFECT_HINT);
     closeLotteryModal();
     loadLottery();
   } else {
@@ -611,7 +613,7 @@ async function deleteLotteryActivity(rowIndex, activityName) {
   await confirmAndRun('確定刪除活動「' + activityName + '」？', async function() {
     var res = await apiCall({ action: 'deleteLottery', row_index: rowIndex, activity_name: activityName });
     if (res.success) {
-      showToast('已刪除');
+      showToast('已刪除' + '，' + CONFIG.LINE_EFFECT_HINT);
       loadLottery();
     } else {
       showToast(res.message || '刪除失敗', 'error');
