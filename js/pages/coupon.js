@@ -37,6 +37,8 @@
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ（刪除 toggleCouponInfoTip、_closeCouponInfoTipOnOutsideClick、_couponInfoTipTimer）；工具列改用共用 class；系統固定關鍵字灰字保留
 // ⚠️ 2026-12-30 API 寫入安全（第 1 批）：序號池新增「發放方式」（關鍵字領取／後台推播，二選一），
 //    以有沒有觸發關鍵字判斷；關鍵字領取的活動推播按鈕鎖住；推播中途停止時以紅色提示顯示進度
+// ⚠️ 2026-12-31 前端小批：儲存、啟用成功後提示生效時間（CONFIG.LINE_EFFECT_HINT）；
+//    停用不加（後端立即停止發放），序號池「後台推播」不加（沒有觸發關鍵字）
 // ============================================================
 var _couponAll           = [];
 var _couponFiltered      = [];
@@ -435,9 +437,11 @@ function _renderCouponTable() {
 
 
 async function doToggleCouponStatus(couponId) {
+  var row = _couponAll.filter(function(c) { return c.coupon_id === couponId; })[0];
+  var isEnabling = !!row && row.status !== 'active';
   var result = await apiCall({ action: 'toggleCouponStatus', coupon_id: couponId });
   if (result.success) {
-    showToast(result.data.message, 'success');
+    showToast(result.data.message + (isEnabling ? '，' + CONFIG.LINE_EFFECT_HINT : ''), 'success');
     loadCoupon(true);
   } else {
     showToast(result.message, 'error');
@@ -559,7 +563,7 @@ async function _saveDiscountCouponItem() {
   });
   if (result.success) {
     closeCreateCouponModal();
-    showToast((result.data && result.data.message) || '儲存成功', 'success');
+    showToast(((result.data && result.data.message) || '儲存成功') + (status === 'active' ? '，' + CONFIG.LINE_EFFECT_HINT : ''), 'success');
     loadCoupon(true);
   } else {
     showToast(result.message, 'error');
@@ -590,7 +594,9 @@ async function _saveCouponPoolItem() {
   });
   if (result.success) {
     closeCreateCouponModal();
-    showToast((result.data && result.data.message) || '儲存成功', result.data && result.data.import_failed ? 'error' : 'success');
+    var importFailed = !!(result.data && result.data.import_failed);
+    var showHint     = !importFailed && !isPush && status === 'active';
+    showToast(((result.data && result.data.message) || '儲存成功') + (showHint ? '，' + CONFIG.LINE_EFFECT_HINT : ''), importFailed ? 'error' : 'success');
     loadCoupon(true);
   } else {
     showToast(result.message, 'error');
@@ -723,9 +729,11 @@ function gotoCouponPoolPage(page) {
 }
 
 async function doToggleCouponPoolStatus(poolId) {
+  var row = _couponPoolAll.filter(function(p) { return p.pool_id === poolId; })[0];
+  var showHint = !!row && row.status !== 'active' && !!row.trigger_keyword;
   var result = await apiCall({ action: 'toggleCouponPoolStatus', pool_id: poolId });
   if (result.success) {
-    showToast(result.data.message, 'success');
+    showToast(result.data.message + (showHint ? '，' + CONFIG.LINE_EFFECT_HINT : ''), 'success');
     loadCoupon(true);
   } else {
     showToast(result.message, 'error');
