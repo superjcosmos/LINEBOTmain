@@ -4,6 +4,7 @@
 //    （建議在 index.html 的 <body> 內、router 容器之外，固定放一個 <div id="globalModalRoot"></div>）
 // ⚠️ 2026-11-14 第 4d 批 F04：新密碼長度改用共用 passwordLengthError，輸入時即時提示（dom.js）
 // ⚠️ 2026-12-30 第 4 批 W72：改密碼後目前裝置保持登入（後端本來就保留），並顯示後端回傳的實際訊息
+// ⚠️ 2026-12-31 W86：新舊密碼相同時提示
 
 function openChangePasswordModal() {
   var root = document.getElementById('globalModalRoot');
@@ -47,6 +48,7 @@ async function submitChangePassword() {
 
   if (!oldPw || !newPw || !confirmPw) { showToast('請填寫所有欄位', 'error'); return; }
   if (newPw !== confirmPw) { showToast('新密碼兩次輸入不一致', 'error'); return; }
+  if (newPw.trim() === oldPw.trim()) { showToast('新密碼不能和舊密碼相同', 'error'); return; }
   var lenErr = passwordLengthError(newPw);
   if (lenErr) { showToast(lenErr, 'error'); return; }
 
