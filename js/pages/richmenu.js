@@ -15,6 +15,7 @@
 // ⚠️ 2026-12-30 第 4 批：W57 編輯後顯示「待上傳圖片」，切換沒做完時顯示「完成切換」；W62「不設定」＝按了沒反應；
 //    W75 上傳視窗每次開啟都清空檔案、刪除預設選單特別提醒、tel:／line:// 按鈕編輯後保持「開啟網址」、選單欄文字上限 14 字
 // ⚠️ 2026-12-31 W85：編輯文字、按鈕時沿用原圖片；已有圖片的選單可直接「更換圖片」
+// ⚠️ 2026-12-31 W89：編輯或換圖後，受眾好友會自動換成新選單；LINE 處理期間清單顯示「好友端更新中」
 
 // 各版型的按鈕數（與 RichMenuService.gs 的 RICH_MENU_BUTTONS 成對）
 var RM_BUTTON_COUNT = { large_6: 6, large_3: 3, small_3: 3, small_2: 2, small_left: 2, small_1: 1 };
@@ -52,7 +53,7 @@ function _buildRichMenuShell() {
       '・建立選單後，要按「上傳圖片」才能使用。<br>' +
       '・編輯文字或按鈕時，圖片會沿用原本的，不用重傳；要換圖請按「更換圖片」。<br>' +
       '・大版型（large）和小版型（small）互換時尺寸不同，需要重新上傳圖片；上傳前好友看到的仍是舊選單。<br>' +
-      '・受眾專用的選單編輯或換圖後，已切換到該選單的好友可能會先看到預設選單。<br>' +
+      '・受眾專用的選單編輯或換圖後，好友會自動換成新選單，可能需要幾分鐘；短時間內多次修改時，最慢一天內完成。更新完成前，好友看到的是舊選單。<br>' +
       '・「設為預設」後，所有好友都會看到這個選單；受眾可以在「受眾管理」另外指定選單。<br>' +
       '・按鈕動作可選「傳送文字」或「開啟網址」，網址要填完整（https:// 開頭，也可用 tel: 或 line://）；選「不設定」時，好友按了沒有反應。<br>' +
       '・受眾正在使用的選單不能刪除。') +
@@ -113,6 +114,10 @@ function _renderRichMenuTable() {
       ? '<span style="color:#e67e22;font-size:12px">待上傳圖片<br>（好友看到的是舊選單）</span>'
       : '<span style="color:#aaa;font-size:12px">未上傳</span>';
 
+    var updating = row.updating
+      ? '<br><span style="color:#e67e22;font-size:12px">好友端更新中</span>'
+      : '';
+
     var uploadBtn = row.has_image && row.pending
       ? '<button class="btn btn-primary" onclick="finishRichMenuSwitch(\'' + escHtml(row.rich_menu_id) + '\')">完成切換</button> '
       : row.has_image
@@ -121,7 +126,7 @@ function _renderRichMenuTable() {
 
     return '<tr>' +
       '<td>' + thumbnail + '</td>' +
-      '<td>' + escHtml(row.name) + '</td>' +
+      '<td>' + escHtml(row.name) + updating + '</td>' +
       '<td>' + escHtml(row.layout) + '</td>' +
       '<td>' + escHtml(row.display_text) + '</td>' +
       '<td>' + isDefault + '</td>' +
