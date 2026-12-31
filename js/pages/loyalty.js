@@ -18,6 +18,7 @@
 // ⚠️ 2026-12-16 第 5g-5c 批：標題列改 buildPageHeader＋ⓘ（標題依側邊欄改為「點數卡」）；
 //    工具列改用 .toolbar-row／.toolbar-search／.toolbar-count；「調整點數」改 btn btn-edit btn-sm、
 //    「手動加/扣點」改 btn-sm（原為手刻 inline 樣式）；兩個 Modal 改用 .modal-scrollable
+// ⚠️ 2026-12-31 前端小批：儲存、啟用／停用、刪除成功後提示生效時間（CONFIG.LINE_EFFECT_HINT）
 // ============================================================
 
 var _loyaltyCards      = [];
@@ -361,7 +362,7 @@ async function submitCardModal() {
     milestone_tag_id: milestoneTagId
   });
   if (res.success) {
-    showToast(_editingCard ? '已更新' : '新增成功', 'success');
+    showToast((_editingCard ? '已更新' : '新增成功') + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
     closeCardModal();
     loadLoyalty(true);
   } else {
@@ -375,7 +376,7 @@ async function toggleCard(idx) {
   var act = c.status === 'active' ? '停用' : '啟用';
   await confirmAndRun(act + '「' + c.card_name + '」？', async function() {
     var res = await apiCall({ action: 'toggleLoyaltyCard', card_id: c.card_id });
-    if (res.success) { showToast(act + '成功', 'success'); loadLoyalty(true); }
+    if (res.success) { showToast(act + '成功' + '，' + CONFIG.LINE_EFFECT_HINT, 'success'); loadLoyalty(true); }
     else showToast(res.message || '操作失敗', 'error');
   });
 }
@@ -391,7 +392,7 @@ async function deleteCard(idx) {
   var c = _loyaltyCards[idx];
   await confirmAndRun('確定刪除「' + c.card_name + '」？\n此點數卡尚無任何集點紀錄，刪除後無法復原。', async function() {
     var res = await apiCall({ action: 'deleteLoyaltyCard', card_id: c.card_id });
-    if (res.success) { showToast('已刪除', 'success'); loadLoyalty(true); }
+    if (res.success) { showToast('已刪除' + '，' + CONFIG.LINE_EFFECT_HINT, 'success'); loadLoyalty(true); }
     else showToast(res.message || '刪除失敗', 'error');
   });
 }
