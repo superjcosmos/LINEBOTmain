@@ -14,6 +14,7 @@
 // ⚠️ 2026-12-30 第 4 批：W77 存檔只送有改的欄位，開啟詳情時以後端最新資料為準（原本會蓋掉客戶剛完成的續約）；
 //    W78 寄信紀錄讀取失敗如實顯示；W79 沒填 Webhook 網址時擋下寄信；W81 Bug 回報／反饋不記被推薦人；
 //    W82 方案、狀態不分大小寫，空白時要求選擇；W83 讀取失敗不再顯示 0；W84 切換分頁保留搜尋
+// ⚠️ 2026-12-31 W88：推薦計畫的被推薦客戶選單標出「已登記」，並把還沒登記的排在前面
 
 var _adminClients    = [];
 var _referralProgramClients = [];
@@ -259,14 +260,36 @@ function _buildReferralRecordModal() {
   '</div>';
 }
 
+// 已登記推薦成功的客戶：{ 被推薦人ID: 推薦人ID }。點數合計大於 0 才算，用負數更正到歸零的不算
+// ⚠️ 規則與 AdminService.gs 的 _checkReferralPair 一致
+function _registeredReferrals() {
+  var sums = {};
+  _referralProgramLogs.forEach(function(l) {
+    if (l.type !== 'referral' || !l.related_client_id) return;
+    var key = JSON.stringify([l.related_client_id.trim(), l.referrer_client_id.trim()]);
+    sums[key] = (sums[key] || 0) + (parseInt(l.points, 10) || 0);
+  });
+  var registered = {};
+  Object.keys(sums).forEach(function(key) {
+    var pair = JSON.parse(key);
+    if (sums[key] > 0) registered[pair[0]] = pair[1];
+  });
+  return registered;
+}
+
 function _populateRelatedOptions() {
   var referrer = document.getElementById('refRecClientSelect').value;
   var matched  = _referralProgramClients.filter(function(c) {
     return c.referred_by === referrer;
   });
+  var registered = _registeredReferrals();
+  matched = matched.filter(function(c) { return !registered[c.client_id]; })
+    .concat(matched.filter(function(c) { return registered[c.client_id]; }));
 
+  // 已登記的仍可選，用負數更正時需要
   var options = matched.map(function(c) {
-    return '<option value="' + escHtml(c.client_id) + '">' + escHtml(c.client_id + '　' + (c.company_name || '')) + '</option>';
+    var mark = registered[c.client_id] ? '（已登記，推薦人 ' + registered[c.client_id] + '）' : '';
+    return '<option value="' + escHtml(c.client_id) + '">' + escHtml(c.client_id + '　' + (c.company_name || '') + mark) + '</option>';
   }).join('');
 
   options += '<option value="__manual__">找不到／其他（手動輸入）</option>';
