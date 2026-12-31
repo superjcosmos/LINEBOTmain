@@ -10,6 +10,7 @@
 //      「加入黑名單」改 btn-primary（與其他頁「新增」一致）；輸入框移除無定義的 form-control
 // ⚠️ 2026-12-30 API 寫入安全第 3 批（F11）：編輯備註、移除改送 user_id，不再送列號（名單有變動時會動到別人）；
 //    需與 BlacklistService.gs 同時更新
+// ⚠️ 2026-12-31 前端小批：加入、移除成功後提示生效時間（CONFIG.LINE_EFFECT_HINT；只改備註不加）
 
 var _blacklistData = [];
 var _blacklistSearchKeyword = '';
@@ -170,7 +171,7 @@ async function submitAddBlacklist() {
 
   var res = await apiCall({ action: 'addBlacklist', user_id: userId, display_name: name, note: note });
   if (res.success) {
-    showToast('已加入黑名單', 'success');
+    showToast('已加入黑名單' + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
     closeModal('blacklistAddModal');
     fetchBlacklist();
   } else {
@@ -196,7 +197,7 @@ async function confirmDeleteBlacklist(userId, encodedName) {
   await confirmAndRun('確定要將「' + name + '」從黑名單移除？', async function() {
     var res = await apiCall({ action: 'deleteBlacklist', user_id: userId });
     if (res.success) {
-      showToast('已移除', 'success');
+      showToast('已移除' + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
       fetchBlacklist();
     } else {
       showToast(res.message || '移除失敗', 'error');
