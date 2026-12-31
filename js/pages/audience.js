@@ -20,6 +20,8 @@
 //    「查看成員」按鈕改 btn btn-sync（原為手刻 inline 樣式）
 // ⚠️ 2026-12-30 API 寫入安全第 3 批：建立、編輯、匯入、標籤連結有部分失敗時以錯誤色顯示原因（後端 warning）；
 //    ⓘ 補充關鍵字不可重複、每次儲存會補進還沒加入的人
+// ⚠️ 2026-12-31 W46：「受眾ID」欄改顯示目前的 LINE 受眾 ID（到期重建後會變），新增「LINE 到期日」欄；
+//    按鈕與存檔仍用系統的 audience_id
 // ============================================================
 
 var _audienceAll           = [];
@@ -85,6 +87,8 @@ function _buildAudienceShell() {
     '用戶傳「觸發關鍵字」會自動加入受眾；也可以按「匯入UID」手動加入，或在標籤勾選連結，把符合標籤的用戶推進受眾（每次儲存都會補進還沒加入的人）。<br>' +
     '兩個受眾不能使用相同的觸發關鍵字。<br>' +
     '受眾與 LINE 官方帳號後台共用同一份，建立後可在推播管理選用。<br>' +
+    'LINE 規定受眾建立滿 180 天到期。系統會在到期前自動更新，名單、標籤連結和活動設定都不受影響，但受眾ID會改變。' +
+    '如果您在 LINE 後台的群發或其他設定選用了這個受眾，更新後請改選新的；舊的名稱會加上「（舊）」，到期後由 LINE 自動刪除。<br>' +
     '人數與實際不符時，按「同步人數」會依加入紀錄重新計算。';
   return '' +
     buildPageHeader('audience', infoHtml) +
@@ -264,11 +268,13 @@ function _renderAudienceTable() {
     var rowJson = encodeURIComponent(JSON.stringify(row));
     return '<tr>' +
       '<td>' + escHtml(row.name) + '</td>' +
-      '<td class="uid-cell" title="點擊可全選複製" onclick="_selectAudienceIdText(this)">' + escHtml(row.audience_id) + '</td>' +
+      '<td class="uid-cell" title="點擊可全選複製" onclick="_selectAudienceIdText(this)">' + escHtml(row.line_audience_id || row.audience_id) + '</td>' +
       '<td>' + (row.keyword ? escHtml(row.keyword) : '-') + '</td>' +
       '<td>' + (row.count || 0) + ' 人</td>' +
       '<td>' + escHtml(rmName) + '</td>' +
       '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateTimeText(row.created_at)) + '</td>' +
+      '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateText(row.line_expires_at)) +
+        (row.renew_late ? '<br><span style="color:#e74c3c">自動更新未完成，請聯絡我們</span>' : '') + '</td>' +
       '<td style="white-space:nowrap;">' +
         '<button class="btn btn-edit" ' +
           'onclick="editAudience(' + row.index + ',\'' + escJsStr(rowJson) + '\')">編輯</button> ' +
@@ -292,6 +298,7 @@ function _renderAudienceTable() {
         '<th>人數</th>' +
         '<th>對應圖文選單</th>' +
         '<th>建立時間</th>' +
+        '<th>LINE 到期日</th>' +
         '<th>操作</th>' +
       '</tr></thead>' +
       '<tbody>' + rows + '</tbody>' +
