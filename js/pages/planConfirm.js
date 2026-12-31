@@ -36,7 +36,7 @@ function _pcFeatureTableHtml() {
           '<td style="text-align:left"></td><td>Basic</td><td>Advanced</td><td>Enterprise</td>' +
         '</tr>' +
         '<tr>' +
-          '<td>儀表板／用戶記錄／用戶總覽／自動回覆／標籤管理／受眾管理／推薦碼／聯絡我們／資料匯出／黑名單</td>' +
+          '<td>儀表板／用戶記錄／用戶總覽／自動回覆／標籤管理／受眾管理／好友推薦碼／聯絡我們／資料匯出／黑名單</td>' +
           Y + Y + Y +
         '</tr>' +
         '<tr><td>推播管理（依標籤/受眾精準推播）</td>' + N + Y + Y + '</tr>' +
