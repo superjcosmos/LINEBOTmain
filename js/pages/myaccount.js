@@ -1,10 +1,11 @@
 // ============================================================
 // 檔案：js/pages/myaccount.js
 // 路徑：js/pages/myaccount.js
-// 功能：客戶查看自己的帳號資訊（公司名稱、方案、到期日、推薦計畫）
+// 功能：客戶查看自己的帳號資訊（公司名稱、方案、到期日、店家介紹點數）
 // ⚠️ 2026-11-14 第 4b 批：到期日改顯示「服務至」（到期日前一天，後端 serviceUntil）
 // ⚠️ 2026-12-16 第 5g-5c 批：樣板字串改 + 串接（CODE_STYLE 第二節 6）；
 //    標題列改 buildPageHeader＋ⓘ（原為 🪪 emoji 標題）；數字欄也經 escHtml
+// ⚠️ 2026-12-31 決定 88：「推薦計畫／您的推薦碼」改為「介紹其他店家使用 J COSMOS／您的店家代碼」，避免和好友推薦碼混淆
 // ============================================================
 
 async function loadMyAccount() {
@@ -49,16 +50,16 @@ function renderMyAccount(d) {
     '</div>' +
 
     '<div class="card" style="max-width:520px;padding:24px;margin-top:16px">' +
-      '<div style="font-size:15px;font-weight:600;margin-bottom:16px">🎯 推薦計畫</div>' +
+      '<div style="font-size:15px;font-weight:600;margin-bottom:16px">🎯 介紹其他店家使用 J COSMOS</div>' +
       '<div style="display:grid;grid-template-columns:100px 1fr;row-gap:12px;font-size:14px">' +
-        '<div style="color:#888">您的推薦碼</div>' +
+        '<div style="color:#888">您的店家代碼</div>' +
         '<div style="font-weight:600">' + escHtml(d.clientId) + '</div>' +
-        '<div style="color:#888">推薦成功次數</div>' +
+        '<div style="color:#888">介紹成功次數</div>' +
         '<div>' + escHtml(d.referral_count || 0) + ' 次</div>' +
-        '<div style="color:#888">目前推薦點數</div>' +
+        '<div style="color:#888">目前介紹點數</div>' +
         '<div style="font-weight:600;color:#f39c12">' + escHtml(d.referral_credit || 0) + ' 點</div>' +
       '</div>' +
-      '<p style="font-size:12px;color:#aaa;margin-top:16px">將您的推薦碼提供給有興趣的店家，成功推薦介紹後可獲得點數獎勵，詳情請聯繫 J COSMOS。</p>' +
+      '<p style="font-size:12px;color:#aaa;margin-top:16px">將您的店家代碼提供給有興趣的店家，介紹成功後可獲得 J COSMOS 給您的點數，詳情請聯繫 J COSMOS。這和您的好友使用的「好友推薦碼」是兩回事。</p>' +
     '</div>'
   );
 }
