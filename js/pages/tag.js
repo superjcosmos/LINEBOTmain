@@ -15,6 +15,7 @@
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
 // ⚠️ 2026-12-30 API 寫入安全第 3 批：連結受眾有人加入失敗時以錯誤色顯示原因（後端 warning）；
 //   刪除標籤改顯示後端訊息；ⓘ 說明每次儲存會補進還沒加入的人
+// ⚠️ 2026-12-31 前端小批：儲存、啟用／停用、刪除成功後提示生效時間（CONFIG.LINE_EFFECT_HINT；有警告時不加）
 // ============================================================
 
 var _tagAll           = [];
@@ -233,7 +234,7 @@ function _renderTagTable() {
 async function doToggleTagStatus(tagId) {
   var result = await apiCall({ action: 'toggleTagStatus', tag_id: tagId });
   if (result.success) {
-    showToast(result.data.message, 'success');
+    showToast(result.data.message + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
     loadTag(true);
   } else {
     showToast(result.message, 'error');
@@ -333,7 +334,7 @@ async function saveTagItem() {
       hasWarning = true;
     }
     closeCreateTagModal();
-    showToast((result.data && result.data.message ? result.data.message : '儲存成功') + pushMsg, hasWarning ? 'error' : 'success');
+    showToast((result.data && result.data.message ? result.data.message : '儲存成功') + pushMsg + (hasWarning ? '' : '，' + CONFIG.LINE_EFFECT_HINT), hasWarning ? 'error' : 'success');
     loadTag(true);
   } else {
     showToast(result.message, 'error');
@@ -344,7 +345,7 @@ async function doDeleteTag(tagId) {
   await confirmAndRun('確定要刪除這個標籤嗎？此操作無法復原。', async function() {
     var result = await apiCall({ action: 'deleteTag', tag_id: tagId });
     if (result.success) {
-      showToast((result.data && result.data.message) || '標籤已刪除', 'success');
+      showToast(((result.data && result.data.message) || '標籤已刪除') + '，' + CONFIG.LINE_EFFECT_HINT, 'success');
       loadTag(true);
     } else {
       showToast(result.message, 'error');
