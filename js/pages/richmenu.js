@@ -12,6 +12,12 @@
 //   ③ 清單新增「建立時間」欄（RichMenuSettings S 欄；編輯＝重建，時間會更新）
 //   ④ FE-C：載入失敗訊息改用 .empty 樣式
 // ⚠️ 2026-12-23 第 5g-5d 批：標題改用 buildPageHeader＋ⓘ；工具列改用 toolbar-row／toolbar-search／toolbar-count
+// ⚠️ 2026-12-30 第 4 批：W57 編輯後顯示「待上傳圖片」，切換沒做完時顯示「完成切換」；W62「不設定」＝按了沒反應；
+//    W75 上傳視窗每次開啟都清空檔案、刪除預設選單特別提醒、tel:／line:// 按鈕編輯後保持「開啟網址」、選單欄文字上限 14 字
+
+// 各版型的按鈕數（與 RichMenuService.gs 的 RICH_MENU_BUTTONS 成對）
+var RM_BUTTON_COUNT = { large_6: 6, large_3: 3, small_3: 3, small_2: 2, small_left: 2, small_1: 1 };
+var RM_URI_PATTERN  = /^(https?:\/\/|line:\/\/|tel:)/i;
 
 var _rmAll           = [];
 var _rmSearchKeyword = '';
@@ -42,9 +48,11 @@ async function loadRichMenu(preserveView) {
 function _buildRichMenuShell() {
   return '' +
     buildPageHeader('richmenu',
-      '・建立選單後，要按「上傳圖片」才能使用；<b>編輯選單後也要重新上傳圖片</b>。<br>' +
+      '・建立選單後，要按「上傳圖片」才能使用。<br>' +
+      '・<b>編輯選單後也要重新上傳圖片</b>：上傳前好友看到的仍是舊選單，上傳後自動切換；原本是預設的會自動恢復預設。<br>' +
+      '・受眾專用的選單編輯後，已切換到該選單的好友可能會先看到預設選單。<br>' +
       '・「設為預設」後，所有好友都會看到這個選單；受眾可以在「受眾管理」另外指定選單。<br>' +
-      '・按鈕動作可選「傳送文字」或「開啟網址」，網址要填完整（https:// 開頭），否則 LINE 會拒絕建立。<br>' +
+      '・按鈕動作可選「傳送文字」或「開啟網址」，網址要填完整（https:// 開頭，也可用 tel: 或 line://）；選「不設定」時，好友按了沒有反應。<br>' +
       '・受眾正在使用的選單不能刪除。') +
     '<div class="card">' +
       '<div class="toolbar toolbar-row">' +
@@ -89,15 +97,25 @@ function _renderRichMenuTable() {
   var rows = list.map(function(row) {
     var isDefault = row.is_default === "是"
       ? '<span class="tag tag-active">預設</span>'
+      : row.pending_default
+      ? '<span style="color:#e67e22;font-size:12px">上傳圖片後<br>恢復預設</span>'
       : '<button class="btn btn-sync" onclick="setDefault(\'' +
-          escHtml(row.rich_menu_id) + '\',' + row.index + ')">設為預設</button>';
+          escHtml(row.rich_menu_id) + '\')">設為預設</button>';
 
     // has_image 為 true 時先放預留位置（灰底、無 src），
     // 實際圖片由 loadThumbnails() 非同步取得（或從快取）後才填入
     var thumbnail = row.has_image
       ? '<img id="rmThumb_' + row.index + '" data-rich-menu-id="' + escHtml(row.rich_menu_id) +
           '" style="width:80px;height:30px;object-fit:cover;border-radius:4px;background:#f2f2f2">'
+      : row.pending
+      ? '<span style="color:#e67e22;font-size:12px">待上傳圖片<br>（好友看到的是舊選單）</span>'
       : '<span style="color:#aaa;font-size:12px">未上傳</span>';
+
+    var uploadBtn = row.has_image && row.pending
+      ? '<button class="btn btn-primary" onclick="finishRichMenuSwitch(\'' + escHtml(row.rich_menu_id) + '\')">完成切換</button> '
+      : row.has_image
+      ? '<button class="btn btn-primary" disabled title="LINE 不支援直接換圖，請先按「編輯」再儲存一次">上傳圖片</button> '
+      : '<button class="btn btn-primary" onclick="openUploadModal(\'' + escHtml(row.rich_menu_id) + '\')">上傳圖片</button> ';
 
     return '<tr>' +
       '<td>' + thumbnail + '</td>' +
@@ -108,12 +126,11 @@ function _renderRichMenuTable() {
       '<td style="font-size:12px;color:#888;white-space:nowrap;">' + escHtml(formatDateTimeText(row.created_at)) + '</td>' +
       '<td>' +
         '<button class="btn btn-edit" ' +
-          'onclick="editRichMenu(' + row.index + ',\'' +
+          'onclick="editRichMenu(\'' +
           escJsStr(encodeURIComponent(JSON.stringify(row))) + '\')">編輯</button> ' +
-        '<button class="btn btn-primary" ' +
-          'onclick="openUploadModal(\'' + escHtml(row.rich_menu_id) + '\',' + row.index + ')">上傳圖片</button> ' +
+        uploadBtn +
         '<button class="btn btn-danger" ' +
-          'onclick="deleteRichMenu(\'' + escHtml(row.rich_menu_id) + '\',' + row.index + ')">刪除</button>' +
+          'onclick="deleteRichMenu(\'' + escHtml(row.rich_menu_id) + '\')">刪除</button>' +
       '</td>' +
     '</tr>';
   }).join("");
@@ -166,8 +183,8 @@ function _buildRmCreateModal() {
         '</div>' +
 
         '<div class="form-group">' +
-          '<label>選單欄文字</label>' +
-          '<input type="text" id="rmDisplayText" placeholder="例如：開啟選單" value="開啟選單">' +
+          '<label>選單欄文字（最多 14 字）</label>' +
+          '<input type="text" id="rmDisplayText" maxlength="14" placeholder="例如：開啟選單" value="開啟選單">' +
         '</div>' +
 
         '<div class="form-group">' +
@@ -206,7 +223,7 @@ function _buildUploadModal() {
           '<input type="file" id="rmImageFile" accept="image/jpeg,image/png">' +
         '</div>' +
         '<div class="modal-footer">' +
-          '<button class="btn-cancel" onclick="closeModal(\'rmUploadModal\')">取消</button>' +
+          '<button class="btn-cancel" onclick="closeUploadModal()">取消</button>' +
           '<button class="btn btn-primary" onclick="uploadImage()">上傳</button>' +
         '</div>' +
       '</div>' +
@@ -221,10 +238,7 @@ function updateButtonFields() {
   var layout = document.getElementById("rmLayout");
   if (!layout) return;
 
-  var count = {
-    "large_6": 6, "large_3": 3, "small_3": 3,
-    "small_2": 2, "small_left": 2, "small_1": 1
-  }[layout.value] || 6;
+  var count = RM_BUTTON_COUNT[layout.value] || 6;
 
   var html = "";
   for (var i = 1; i <= count; i++) {
@@ -240,7 +254,7 @@ function updateButtonFields() {
           '<select id="btn' + i + '_type" onchange="toggleActionInput(' + i + ')">' +
             '<option value="message">傳送文字（message）</option>' +
             '<option value="uri">開啟網址（uri）</option>' +
-            '<option value="none">不設定</option>' +
+            '<option value="none">不設定（按了沒反應）</option>' +
           '</select>' +
         '</div>' +
         '<div class="form-group" id="btn' + i + '_action_wrap">' +
@@ -275,12 +289,10 @@ function toggleActionInput(i) {
 // ==========================================
 // 建立 / 編輯
 // ==========================================
-var rmEditIndex = null;
-var rmEditId    = null;
+var rmEditId = null; // null＝新增
 
 function openRmCreateModal() {
-  rmEditIndex = null;
-  rmEditId    = null;
+  rmEditId = null;
   document.getElementById("rmModalTitle").textContent = "建立圖文選單";
   document.getElementById("rmName").value        = "";
   document.getElementById("rmDisplayText").value = "開啟選單";
@@ -289,11 +301,10 @@ function openRmCreateModal() {
   updateButtonFields();
 }
 
-function editRichMenu(index, rowJson) {
+function editRichMenu(rowJson) {
   var row = JSON.parse(decodeURIComponent(rowJson));
 
-  rmEditIndex = index;
-  rmEditId    = row.rich_menu_id;
+  rmEditId = row.rich_menu_id;
 
   document.getElementById("rmModalTitle").textContent = "編輯圖文選單";
   document.getElementById("rmName").value        = row.name;
@@ -303,14 +314,12 @@ function editRichMenu(index, rowJson) {
 
   updateButtonFields();
 
-  var count = {
-    "large_6": 6, "large_3": 3, "small_3": 3,
-    "small_2": 2, "small_left": 2, "small_1": 1
-  }[row.layout] || 6;
+  var count = RM_BUTTON_COUNT[row.layout] || 6;
 
   for (var i = 1; i <= count; i++) {
     var label  = row["btn" + i + "_label"]  || "";
-    var action = row["btn" + i + "_action"] || "";
+    // 舊資料：有標籤、沒內容的按鈕，好友按了送出的是標籤文字，帶入後維持同樣行為
+    var action = row["btn" + i + "_action"] || label;
 
     document.getElementById("btn" + i + "_label").value  = label;
     document.getElementById("btn" + i + "_action").value = action;
@@ -318,13 +327,20 @@ function editRichMenu(index, rowJson) {
     var type = "message";
     if (!action || action === "") {
       type = "none";
-    } else if (action.indexOf("http") === 0) {
+    } else if (RM_URI_PATTERN.test(action)) {
       type = "uri";
     }
 
     document.getElementById("btn" + i + "_type").value = type;
     toggleActionInput(i);
   }
+}
+
+// 主要動作成功、附屬步驟失敗時，後端以 data.warning 說明，用錯誤色顯示
+function _showRmResult(result, defaultMessage) {
+  var warning = result.data && result.data.warning;
+  if (warning) showToast(warning, "error");
+  else showToast(result.message || defaultMessage);
 }
 
 async function saveRichMenu() {
@@ -337,16 +353,14 @@ async function saveRichMenu() {
     return;
   }
 
-  var count = {
-    "large_6": 6, "large_3": 3, "small_3": 3,
-    "small_2": 2, "small_left": 2, "small_1": 1
-  }[layout] || 6;
+  var count = RM_BUTTON_COUNT[layout] || 6;
 
   var payload = {
     name:         name,
     display_text: displayText,
     layout:       layout
   };
+  var usable = 0;
 
   for (var i = 1; i <= count; i++) {
     var typeEl   = document.getElementById("btn" + i + "_type");
@@ -357,14 +371,28 @@ async function saveRichMenu() {
     var btnLabel  = labelEl  ? labelEl.value.trim()  : "";
     var btnAction = actionEl ? actionEl.value.trim() : "";
 
+    if (btnType !== "none" && !btnAction) {
+      showToast("請填寫按鈕 " + i + " 的內容，不需要時請選「不設定」", "error");
+      return;
+    }
+    if (btnType === "uri" && !RM_URI_PATTERN.test(btnAction)) {
+      showToast("按鈕 " + i + " 的網址要以 https://、line:// 或 tel: 開頭", "error");
+      return;
+    }
+    if (btnType !== "none") usable++;
+
     payload["btn" + i + "_label"]  = btnLabel;
     payload["btn" + i + "_action"] = btnType === "none" ? "" : btnAction;
     payload["btn" + i + "_type"]   = btnType;
   }
 
-  if (rmEditIndex !== null) {
+  if (usable === 0) {
+    showToast("至少要設定一個按鈕", "error");
+    return;
+  }
+
+  if (rmEditId !== null) {
     payload.action       = "updateRichMenu";
-    payload.index        = rmEditIndex;
     payload.rich_menu_id = rmEditId;
   } else {
     payload.action = "createRichMenu";
@@ -374,7 +402,7 @@ async function saveRichMenu() {
 
   if (result.success) {
     closeModal('rmCreateModal');
-    showToast(rmEditIndex !== null ? "更新成功，請重新上傳圖片" : "建立成功，請上傳圖片");
+    _showRmResult(result, rmEditId !== null ? "更新成功，請重新上傳圖片" : "建立成功，請上傳圖片");
     loadRichMenu(true);
   } else {
     showToast(result.message, "error");
@@ -384,20 +412,26 @@ async function saveRichMenu() {
 // ==========================================
 // 上傳圖片
 // ==========================================
-var currentRichMenuId  = null;
-var currentRichMenuIdx = null;
+var currentRichMenuId = null;
 
-function openUploadModal(richMenuId, index) {
-  currentRichMenuId  = richMenuId;
-  currentRichMenuIdx = index;
+function openUploadModal(richMenuId) {
+  currentRichMenuId = richMenuId;
+  document.getElementById("rmImageFile").value = ""; // 避免沿用上次選的圖
   openModal('rmUploadModal');
 }
 
 function closeUploadModal() {
   closeModal('rmUploadModal');
   document.getElementById("rmImageFile").value = "";
-  currentRichMenuId  = null;
-  currentRichMenuIdx = null;
+  currentRichMenuId = null;
+}
+
+// 圖片已上傳、但切換沒做完時，請後端接著做完
+async function finishRichMenuSwitch(richMenuId) {
+  var result = await apiCall({ action: "uploadRichMenuImage", rich_menu_id: richMenuId });
+  if (result.success) _showRmResult(result, "已切換到新選單");
+  else showToast(result.message, "error");
+  loadRichMenu(true);
 }
 
 async function uploadImage() {
@@ -423,14 +457,13 @@ async function uploadImage() {
     var result = await apiCall({
       action:       "uploadRichMenuImage",
       rich_menu_id: currentRichMenuId,
-      index:        currentRichMenuIdx,
       image_data:   base64,
       mime_type:    file.type
     });
 
     if (result.success) {
       closeUploadModal();
-      showToast("圖片上傳成功");
+      _showRmResult(result, "圖片上傳成功");
       loadRichMenu(true);
     } else {
       showToast(result.message, "error");
@@ -443,16 +476,15 @@ async function uploadImage() {
 // ==========================================
 // 設為預設
 // ==========================================
-async function setDefault(richMenuId, index) {
+async function setDefault(richMenuId) {
   await confirmAndRun("確定要將此圖文選單設為所有用戶的預設嗎？", async function() {
     var result = await apiCall({
       action:       "setDefaultRichMenu",
-      rich_menu_id: richMenuId,
-      index:        index
+      rich_menu_id: richMenuId
     });
 
     if (result.success) {
-      showToast("已設為預設圖文選單");
+      _showRmResult(result, "已設為預設圖文選單");
       loadRichMenu(true);
     } else {
       showToast(result.message, "error");
@@ -463,12 +495,17 @@ async function setDefault(richMenuId, index) {
 // ==========================================
 // 刪除
 // ==========================================
-async function deleteRichMenu(richMenuId, index) {
-  await confirmAndRun("確定要刪除此圖文選單嗎？", async function() {
+async function deleteRichMenu(richMenuId) {
+  var row = _rmAll.filter(function(r) { return r.rich_menu_id === richMenuId; })[0] || {};
+  var ask = (row.is_default === "是" || row.pending_default)
+    ? "這是目前的預設選單，刪除後好友會看不到圖文選單。確定要刪除嗎？"
+    : row.pending
+    ? "刪除後，好友目前看到的舊選單也會一起消失。確定要刪除嗎？"
+    : "確定要刪除此圖文選單嗎？";
+  await confirmAndRun(ask, async function() {
     var result = await apiCall({
       action:       "deleteRichMenu",
-      rich_menu_id: richMenuId,
-      index:        index
+      rich_menu_id: richMenuId
     });
 
     if (result.success) {
